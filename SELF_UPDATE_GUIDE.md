@@ -1,6 +1,6 @@
 # "Do it yourself" Guide — updating the offsets without me (ow2-aimassist)
 
-> Every step is run from: `C:\Users\PCD\AppData\Roaming\Sam666\workspace\ow2-aimassist\build\Release`
+> Every step is run from: `<extract folder>`
 
 ---
 
@@ -102,7 +102,7 @@ Write down the name of the check that failed and match it in the table below:
 
 ## Step 5 — commands (copy/paste in PowerShell from the Release folder)
 ```
-cd "C:\Users\PCD\AppData\Roaming\Sam666\workspace\ow2-aimassist\build\Release"
+cd "<extract folder>"
 ow2_offsets.exe --verify
 ow2_offsets.exe --autoupdate
 ow2_offsets.exe --find-offsets
