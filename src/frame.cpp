@@ -11,7 +11,7 @@ inline uint64_t rotr64(uint64_t v, int n) { return (v >> n) | (v << (64 - n)); }
 
 inline int popcnt64(uint64_t x) { int c = 0; while (x) { x &= x - 1; ++c; } return c; }
 
-// ضرب مصفوفتين row-major: c[r][c] = sum a[r][k]*b[k][c]
+// row-major matrix multiply: c[r][c] = sum a[r][k]*b[k][c]
 Mat4 matMul(const Mat4& a, const Mat4& b) {
     Mat4 r{};
     for (int i = 0; i < 4; ++i)
@@ -86,14 +86,14 @@ bool readFrameOnce(const Process& proc, uintptr_t base, const CompKeys& keys, Fr
     out.viewOk = true;
     out.vp = matMul(out.view, out.proj);
 
-    // البعد البؤري (بكسل) من مصفوفة الإسقاط: f = proj.m[5] * (screenH/2)
+    // focal length (pixels) from the projection matrix: f = proj.m[5] * (screenH/2)
     {
         const float sy = std::fabs(out.proj.m[5]);
         if (sy > 0.2f && sy < 20.f) out.focalPx = sy * (screenH * 0.5f);
     }
 
-    // المصفوفة مخزّنة row-major بصيغة row-vector: p_view = p * M، الإزاحة في m[12],m[13],m[14]
-    // موضع الكاميرا: C * R + t = 0  =>  C = -t * R^T
+    // Matrix is stored row-major as row-vector: p_view = p * M, translation in m[12],m[13],m[14]
+    // Camera position: C * R + t = 0  =>  C = -t * R^T
     out.cam = Vec3{
         -(out.view.m[12] * out.view.m[0] + out.view.m[13] * out.view.m[1] + out.view.m[14] * out.view.m[2]),
         -(out.view.m[12] * out.view.m[4] + out.view.m[13] * out.view.m[5] + out.view.m[14] * out.view.m[6]),
@@ -122,12 +122,12 @@ bool readFrameOnce(const Process& proc, uintptr_t base, const CompKeys& keys, Fr
     if (listCap > 16384) listCap = 16384;
     out.listCap = listCap;
 
-    // قراءة المصفوفة كاملة بنداء واحد — كل مدخل 16 بايت: [qword ptr][qword flags]
+    // Read the whole array in one call - each entry is 16 bytes: [qword ptr][qword flags]
     std::vector<uint64_t> raw(static_cast<size_t>(listCap) * 2, 0);
     bool haveSlots = false;
     if (out.listPtr >= 0x10000) haveSlots = proc.readBytes(out.listPtr, raw.data(), raw.size() * sizeof(uint64_t));
     out.listRead = haveSlots;
-    if (!haveSlots) return true; // view ok لكن القائمة غير مقروءة
+    if (!haveSlots) return true; // view ok but the array could not be read
 
     out.ents.reserve(64);
     for (size_t si = 0; si < static_cast<size_t>(listCap); ++si) {
@@ -144,8 +144,8 @@ bool readFrameOnce(const Process& proc, uintptr_t base, const CompKeys& keys, Fr
         if (!proc.read<float>(hpComp + offsets::OFF_HEALTH, hp)) continue;
         if (!proc.read<float>(hpComp + offsets::OFF_HEALTH_MAX, hpMax)) continue;
 
-        // برك الصحة الكاملة (health + armor + shields) — قراءة الكتلة مرة واحدة
-        // (dumper: pool_base 0xDC, 10 برك × 0x18 — max@+0, cur@+8)
+        // Full health pools (health + armor + shields) - single block read
+        // (dumper: pool_base 0xDC, 10 pools x 0x18 - max@+0, cur@+8)
         float poolCur = 0.f, poolMax = 0.f;
         {
             constexpr size_t kPoolsBytes = static_cast<size_t>(offsets::HEALTH_POOL_COUNT) * offsets::HEALTH_POOL_STRIDE;
@@ -197,8 +197,8 @@ bool readFrameOnce(const Process& proc, uintptr_t base, const CompKeys& keys, Fr
         ent.screen = math::worldToScreen(ent.head, out.vp, screenW, screenH, offsets::VM_ROW_VECTOR);
         ent.screenValid = !(ent.screen.x == -1.f && ent.screen.y == -1.f);
 
-        // نقطة فحص متوسطة على خط الجسم (نصف ارتفاع الرأس) — لإسقاطها واستخدامها لاحقاً
-        // في فحص الرؤية (الهدف واقف خلف جدار؟) داخل aim_loop عبر GetPixel.
+        // Visibility ray probe: a point on the body line (half the head height) - projected later
+        // and used by the wall check (target behind a wall?) in aim_loop via GetPixel.
         ent.rayProbe = ent.pos;
         ent.rayProbe.y += offsets::HEAD_HEIGHT * 0.5f;
 
@@ -206,7 +206,7 @@ bool readFrameOnce(const Process& proc, uintptr_t base, const CompKeys& keys, Fr
     }
 
     // ---- local player ----
-    // الأدق: اللاعب هو الكيان الملاصق لموضع الكاميرا أفقيًا (الكاميرا عند عين اللاعب، فرق x,z ≈ 0)
+    // Best guess: the player is the entity closest to the camera horizontally (camera at eye height, x,z ~ 0)
     {
         float bestD = 1.0f;
         for (size_t i = 0; i < out.ents.size(); ++i) {
@@ -228,7 +228,7 @@ bool readFrameOnce(const Process& proc, uintptr_t base, const CompKeys& keys, Fr
         }
     }
 
-    // ---- hero id (بروفايلات الشخصيات) ----
+    // ---- hero id (per-hero profiles) ----
     if (out.localIdx >= 0) {
         Ent& local = out.ents[static_cast<size_t>(out.localIdx)];
         uint64_t hc = decryptComponent(proc, local.addr, offsets::COMP_HERO, keys.key, keys.bkey);

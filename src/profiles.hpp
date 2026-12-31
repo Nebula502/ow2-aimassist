@@ -7,21 +7,21 @@
 #include "config.hpp"
 
 // =============================================================================
-//  profiles.hpp — بروفايلات الشخصيات (إعدادات ضبط منفصلة لكل شخصية)
+//  profiles.hpp - per-hero profiles (separate settings for every hero)
 //
-//  الملف: profiles.ini (يمين config.ini)
+//  File: profiles.ini (next to config.ini)
 //      [hero_0x006E]
 //      fov_degrees = 12
 //      smooth_factor = 0.12
 //      ...
 //
-//  حقول الضبط فقط هي اللي تتخزّن لكل شخصية (المفاتيح/الـ overlay/الـ verbose تبقى عامة).
+//  Only the tuning fields are stored per hero (keys / overlay / verbose stay global).
 // =============================================================================
 
-// نسخة من c تحمل حقول الضبط فقط (المفاتيح/العامة تأخذ القيم الافتراضية).
+// Copy of c that carries only the tuning fields (keys / global options get defaults).
 Config tuningOf(const Config& c);
 
-// انسخ حقول الضبط من src إلى dst (يبقي المفاتيح والإعدادات العامة في dst كما هي).
+// Copy the tuning fields from src into dst (keeps keys and global options in dst).
 void applyTuning(Config& dst, const Config& src);
 
 struct ProfileStore {

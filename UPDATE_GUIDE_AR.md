@@ -1,92 +1,92 @@
-# دليل تحديث الأوفستات — ow2-aimassist (بعد أي باتش للعبة)
+# Offsets Update Guide — ow2-aimassist (after any game patch)
 
-> الفكرة: كل سطر في تقرير `--verify` = فحص. إذا كلها `[OK]` و`RESULT: … 0 FAIL` → الأوفستات سليمة.
-> إذا فيه `[FAIL]` → دوّر على **أول FAIL** واستخدم الجدول تحت.
-
----
-
-## 0) شروط قبل أي فحص
-1. اللعبة **شغّالة وداخل ماتش** (مو على القائمة — على القائمة `entities 0` و`hero_id 0x0000` طبيعية).
-2. شغّل الأداة **كمسؤول** (Run as administrator).
-3. كل الملفات في: `ow2-aimassist\build\Release\`
+> Idea: every line in the `--verify` report is one check. If all show `[OK]` and `RESULT: ... 0 FAIL` -> the offsets are good.
+> If there is a `[FAIL]` -> find the **first FAIL** and use the table below.
 
 ---
 
-## 1) الطريقة السريعة (الأولى دائماً)
-- دبل كلك على: `build\Release\update.bat`
-- يشتغل لحاله: يفحص التواقيع → يعدّل `offsets.hpp` إذا لزم → يعيد البناء → يعمل `--verify` → يعرض النتيجة.
-- شوف آخر سطر:
-  - `RESULT: 17 OK, 0 SUSPECT, 0 FAIL` → **خلص، كل شي تمام**.
-  - `RESULT: … FAIL` → كمّل على الخطوة 2.
-
-> نفس الشي من الواجهة: افتح `ow2_offsets.exe` → زر **AUTO UPDATE**.
+## 0) Preconditions before any check
+1. The game is **running and you are inside a match** (not the menu — in the menu `entities 0` and `hero_id 0x0000` are normal).
+2. Run the tool **as administrator** (Run as administrator).
+3. All files are in: `ow2-aimassist\build\Release\`
 
 ---
 
-## 2) إذا فشل — وين أشوف السبب؟
-افتح `build\Release\offsets_report.txt` (أو `update_log.txt`) ودوّر على أول سطر فيه `[FAIL]`.
+## 1) The fast way (always try this first)
+- Double-click: `build\Release\update.bat`
+- It runs by itself: checks the signatures -> edits `offsets.hpp` if needed -> rebuilds -> runs `--verify` -> shows the result.
+- Look at the last line:
+  - `RESULT: 17 OK, 0 SUSPECT, 0 FAIL` -> **done, everything is fine**.
+  - `RESULT: ... FAIL` -> continue with step 2.
 
-| سطر الفحص | معناه | إذا طلع FAIL — السبب والحل |
+> Same thing from the GUI: open `ow2_offsets.exe` -> **AUTO UPDATE** button.
+
+---
+
+## 2) If it fails — where do I see the reason?
+Open `build\Release\offsets_report.txt` (or `update_log.txt`) and find the first line with `[FAIL]`.
+
+| Check line | Meaning | If FAIL — cause and fix |
 |---|---|---|
-| `attach` | الأداة ما قدرت تفتح اللعبة | شغّل كمسؤول، وتأكد أن اللعبة شغالة |
-| `comp_keys` | مفاتيح فك تشفير الكومبوننتس | غالباً `GKEY_PTR`/`BYTE_KEY`/`COMP_KEY_OFF` تغيّرت → `update.bat`. لو بقي FAIL → ثوابت فك التشفير نفسها تغيّرت → **أرسل لي التقرير** |
-| `entity_list` | مؤشر قائمة الكيانات مقروء | `ENTITY_LIST` تغيّر → `update.bat` يعطيك `cand: ENTITY_LIST = 0x…` → عدّلها يدوي (خطوة 4) |
-| `capacity` | السعة قوة 2 بين 512 و16384 | `ENTITY_CAPACITY` تغيّر → شغّل `ow2_offsets.exe --scan-capacity` → خذ `candidate rva=0x…` اللي قيمته قوة 2 → عدّلها يدوي |
-| `entities` | عدد الكيانات 5..السعة | أول شي: تأكد إنك **داخل ماتش**. لو داخل ماتش وطلعت 0 → مشكلة كومبوننتس/قائمة → أرسل لي التقرير |
-| `local_player` | لاعبك موجود وواحد فقط | لو داخل ماتش وطلعت "not found" أو "matches=2+" → `OFF_POS` أو كومبوننت الحركة تغيّر → أرسل لي التقرير |
-| `hp` | صحتك 1..2000 | `OFF_HEALTH`/`OFF_HEALTH_MAX`/البرك تغيّرت → شغّل `ow2_offsets.exe --calibrate` → شوف أي إزاحة تعطي قيمتك → عدّلها |
-| `team` | فريقك 1 أو 2 | `OFF_TEAM_FLAGS` تغيّر → `--calibrate` → خذ الإزاحة اللي `(v>>23)&3` يعطي 1 أو 2 → عدّلها (ملاحظة: بين الجولات تطلع قيم غريبة مثل team=75 وهذا طبيعي مؤقتاً) |
-| `unique_id` | المعرّف ≠ 0 وثابت | `ENT_UID` تغيّر → `--calibrate` → سطر `[uid ent+0x120..0x160]` → خذ الإزاحة الثابتة ≠ 0 |
-| `hero_id` | رقم شخصيتك موجود في `heroes.cpp` | لو شخصية جديدة نزلت → أضف سطر لها في `heroes.cpp` (الرقم يظهر في نفس السطر). لو الرقم غريب/0 داخل ماتش → كومبوننت الهيرو تغيّر → أرسل لي |
-| `position` | كل المواقع |<20000 | `OFF_POS` تغيّر → أرسل لي التقرير |
-| `comp_decrypt` | مؤشرات الكومبوننتس سليمة | ثوابت فك التشفير (`COMP_C1/C2/C3`, الدورانات) تغيّرت → **أرسل لي التقرير** (هذي تحتاج أرقام جديدة من UC) |
-| `sig:NAME` | التوقيع يطابق `offsets.hpp` | - `DIFFERS from offsets.hpp 0xOLD` + سطر `cand: NAME = 0xNEW …` → **انسخ 0xNEW** في `offsets.hpp` عند نفس الاسم (خطوة 4) <br> - `pattern no longer matches` → التوقيع نفسه قديم → بعد ما تصلح الأوفستات شغّل `ow2_offsets.exe --gen-signatures` (يعيد توليد `signatures.ini`) |
+| `attach` | the tool could not open the game | run as administrator and make sure the game is running |
+| `comp_keys` | component decryption keys | usually `GKEY_PTR`/`BYTE_KEY`/`COMP_KEY_OFF` changed -> `update.bat`. If still FAIL -> the decryption constants themselves changed -> **send me the report** |
+| `entity_list` | the entity list pointer is readable | `ENTITY_LIST` changed -> `update.bat` gives you `cand: ENTITY_LIST = 0x...` -> edit manually (step 4) |
+| `capacity` | capacity is a power of two between 512 and 16384 | `ENTITY_CAPACITY` changed -> run `ow2_offsets.exe --scan-capacity` -> take the `candidate rva=0x...` whose value is a power of two -> edit manually |
+| `entities` | entity count 5..capacity | first: make sure you are **inside a match**. If inside a match and it is 0 -> components/list problem -> send me the report |
+| `local_player` | your player exists and exactly once | if inside a match and it says "not found" or "matches=2+" -> `OFF_POS` or the movement component changed -> send me the report |
+| `hp` | your health 1..2000 | `OFF_HEALTH`/`OFF_HEALTH_MAX`/the pools changed -> run `ow2_offsets.exe --calibrate` -> see which offset gives your value -> edit it |
+| `team` | your team 1 or 2 | `OFF_TEAM_FLAGS` changed -> `--calibrate` -> take the offset where `(v>>23)&3` gives 1 or 2 -> edit it (note: between rounds weird values like team=75 are temporary and normal) |
+| `unique_id` | the uid != 0 and stable | `ENT_UID` changed -> `--calibrate` -> line `[uid ent+0x120..0x160]` -> take the stable offset != 0 |
+| `hero_id` | your hero id exists in `heroes.cpp` | if a new hero was released -> add a line for it in `heroes.cpp` (the number shows on the same line). If the number is weird/0 inside a match -> the hero component changed -> send me the report |
+| `position` | all positions | <20000 | `OFF_POS` changed -> send me the report |
+| `comp_decrypt` | component pointers are sane | the decryption constants (`COMP_C1/C2/C3`, rotations) changed -> **send me the report** (this needs new numbers from UC) |
+| `sig:NAME` | the signature matches `offsets.hpp` | - `DIFFERS from offsets.hpp 0xOLD` + line `cand: NAME = 0xNEW ...` -> **copy 0xNEW** into `offsets.hpp` under the same name (step 4) <br> - `pattern no longer matches` -> the signature itself is outdated -> after fixing the offsets run `ow2_offsets.exe --gen-signatures` (regenerates `signatures.ini`) |
 
 ---
 
-## 3) أوامر CLI السريعة (من داخل `build\Release` — كمسؤول)
+## 3) Quick CLI commands (from inside `build\Release` — as administrator)
 ```
-ow2_offsets.exe --verify          فحص شامل → offsets_report.txt
-ow2_offsets.exe --autoupdate      يعدّل statics في offsets.hpp تلقائياً (بدون بناء)
-ow2_offsets.exe --find-offsets    يطبع كل مطابقات signatures.ini + rva
-ow2_offsets.exe --scan-capacity   يقترح ENTITY_CAPACITY
-ow2_offsets.exe --calibrate       يقترح إزاحات hp/team/uid
-ow2_offsets.exe --dump-heroes     جدول الشخصيات + الهويات الحية
-ow2_offsets.exe --gen-signatures  يعيد توليد signatures.ini
+ow2_offsets.exe --verify          full check -> offsets_report.txt
+ow2_offsets.exe --autoupdate      edits the statics in offsets.hpp automatically (no build)
+ow2_offsets.exe --find-offsets    prints every signatures.ini match + rva
+ow2_offsets.exe --scan-capacity   suggests ENTITY_CAPACITY
+ow2_offsets.exe --calibrate       suggests hp/team/uid offsets
+ow2_offsets.exe --dump-heroes     hero table + live ids
+ow2_offsets.exe --gen-signatures  regenerates signatures.ini
 ```
 
 ---
 
-## 4) تعديل يدوي لـ offsets.hpp (خطوة بخطوة)
-1. افتح: `ow2-aimassist\src\offsets.hpp` بـ Notepad.
-2. دوّر على الاسم (مثلاً `ENTITY_LIST`) — السطر شكله:
+## 4) Manual edit of offsets.hpp (step by step)
+1. Open `ow2-aimassist\src\offsets.hpp` in Notepad.
+2. Find the name (for example `ENTITY_LIST`) — the line looks like:
    `inline constexpr uint64_t ENTITY_LIST            = 0x3B85A38;`
-3. بدّل الرقم اللي بعد `=` بالرقم الجديد (مثلاً `0x3D12345`) — **بدون** لمس أي شي ثاني.
-4. احفظ (Ctrl+S).
-5. ارجع وشغّل `update.bat` (يعيد البناء + يفحص). لازم يطلع `0 FAIL`.
-6. (بعد نجاح الفحص فقط) إذا تغيّرت عناوين كثيرة: شغّل `ow2_offsets.exe --gen-signatures` لتحديث التواقيع.
+3. Replace the number after `=` with the new one (e.g. `0x3D12345`) — **without** touching anything else.
+4. Save (Ctrl+S).
+5. Go back and run `update.bat` (rebuilds + verifies). It must show `0 FAIL`.
+6. (Only after the check passes) if many addresses changed: run `ow2_offsets.exe --gen-signatures` to refresh the signatures.
 
-> نسخة احتياطية تلقائية: `src\offsets.hpp.bak` (يُنشأ عند كل تعديل أوتو). للرجوع: انسخه فوق `offsets.hpp`.
-
----
-
-## 5) متى ترسل لي؟
-أرسل `update_log.txt` أو `offsets_report.txt` إذا:
-- `comp_decrypt` فشل، أو
-- `sig:NAME : pattern no longer matches` (كل التوقيعات أو أغلبها)، أو
-- `entities 0` مع إنك داخل ماتش، أو
-- `entity_list` فشل وما فيه سطر `cand:`، أو
-- أي شي غير واضح: صورة/التقرير كامل.
+> Automatic backup: `src\offsets.hpp.bak` (created on every auto-edit). To roll back: copy it over `offsets.hpp`.
 
 ---
 
-## 6) ملفات مهمة (كلها في `build\Release`)
-| الملف | وظيفته |
+## 5) When should I send it to you?
+Send `update_log.txt` or `offsets_report.txt` if:
+- `comp_decrypt` failed, or
+- `sig:NAME : pattern no longer matches` (all or most signatures), or
+- `entities 0` while you are inside a match, or
+- `entity_list` failed and there is no `cand:` line, or
+- anything unclear: a screenshot / the full report.
+
+---
+
+## 6) Important files (all in `build\Release`)
+| File | Purpose |
 |---|---|
-| `update.bat` | التحديث السريع (أوتو + بناء + فحص) |
-| `offsets_report.txt` | آخر تقرير فحص كامل |
-| `update_log.txt` | سجل آخر تشغيل لـ update.bat |
-| `signatures.ini` | التواقيع (تتولد بـ `--gen-signatures`) |
-| `snapshot_before.txt` | لقطة حالة للمقارنة (`--snapshot before` / `--diff before`) |
-| `..\..\src\offsets.hpp` | الأوفستات نفسها (المصدر) |
-| `..\..\src\offsets.hpp.bak` | نسخة احتياطية تلقائية |
+| `update.bat` | quick update (auto + build + verify) |
+| `offsets_report.txt` | last full check report |
+| `update_log.txt` | log of the last update.bat run |
+| `signatures.ini` | the signatures (generated by `--gen-signatures`) |
+| `snapshot_before.txt` | state snapshot for comparison (`--snapshot before` / `--diff before`) |
+| `..\..\src\offsets.hpp` | the offsets themselves (source) |
+| `..\..\src\offsets.hpp.bak` | automatic backup |

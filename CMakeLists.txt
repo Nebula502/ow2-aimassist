@@ -32,7 +32,7 @@ add_executable(ow2_aimassist
   src/overlay.cpp
 )
 
-# أداة فحص/تحديث الأوفستات — CLI فقط (بدون GUI)
+# offsets verifier/updater tool - CLI only (no GUI)
 add_executable(ow2_offsets
   src/offsets_cli_main.cpp
   src/frame.cpp
@@ -53,10 +53,10 @@ target_include_directories(ow2_aimassist PRIVATE src)
 target_compile_options(ow2_aimassist PRIVATE /W4 /permissive- /utf-8)
 target_compile_definitions(ow2_aimassist PRIVATE _CRT_SECURE_NO_WARNINGS)
 
-# gdiplus: رسم الواجهة (حواف دائرية anti-aliased) · dwmapi: زوايا النافذة الدائرية (Win11)
+# gdiplus: UI drawing (anti-aliased rounded shapes) - dwmapi: rounded window corners (Win11)
 target_link_libraries(ow2_aimassist PRIVATE gdi32 user32 winmm comctl32 dbghelp gdiplus dwmapi)
 
-# أداة مساعدة: ow2_peek — عرض ذاكرة حول عنوان (بدون debugger)
+# helper tool: ow2_peek - dumps memory around an address (no debugger)
 add_executable(ow2_peek
   src/peek.cpp
   src/process.cpp

@@ -64,7 +64,7 @@ const Info kHeroes[] = {
     { 0x052C, "Shion" },
     { 0x0542, "D.Mon" },
     { 0x0570, "Doctrine" },
-    // بوتات التدريب / الرينج
+    // training / range bots
     { 0x016C, "Training Bot (A)" },
     { 0x0337, "Tank Bot" },
     { 0x0339, "Training Bot (B)" },

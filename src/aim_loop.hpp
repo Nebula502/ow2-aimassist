@@ -4,5 +4,5 @@
 #include "input.hpp"
 #include "runtime.hpp"
 
-// حلقة التصويب (تعمل في خيط منفصل). ترجّع 0 عند الإيقاف، أو غير صفر عند خطأ فادح.
+// Aim loop (runs on its own thread). Returns 0 on normal exit; otherwise an error code.
 int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input);

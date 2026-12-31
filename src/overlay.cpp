@@ -35,7 +35,7 @@ LRESULT CALLBACK overlayProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (f.enabled) {
                 SetBkMode(hdc, TRANSPARENT);
 
-                // دائرة FOV
+                // FOV circle
                 const int r = static_cast<int>(f.fovRadiusPx);
                 if (r > 1) {
                     HPEN pen = CreatePen(PS_SOLID, 2, RGB(255, 70, 70));
@@ -49,7 +49,7 @@ LRESULT CALLBACK overlayProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     DeleteObject(pen);
                 }
 
-                // خط من المركز إلى الهدف
+                // redraw only when something changed
                 if (f.hasTarget) {
                     HPEN linePen = CreatePen(PS_SOLID, 1, RGB(0, 255, 90));
                     HGDIOBJ oldPen = SelectObject(hdc, linePen);
@@ -58,7 +58,7 @@ LRESULT CALLBACK overlayProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     SelectObject(hdc, oldPen);
                     DeleteObject(linePen);
 
-                    // مربع حول الهدف
+                    // new frame
                     HPEN boxPen = CreatePen(PS_SOLID, 1, RGB(0, 255, 90));
                     HGDIOBJ oldPen2 = SelectObject(hdc, boxPen);
                     HGDIOBJ oldBrush2 = SelectObject(hdc, GetStockObject(NULL_BRUSH));
@@ -76,7 +76,7 @@ LRESULT CALLBACK overlayProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_DISPLAYCHANGE: {
-        // تغيّرت دقة/طور العرض (مثلاً خروج اللعبة من Fullscreen) — نعيد ضبط حجم النافذة للشاشة الحالية
+        // Screen size / cursor (fullscreen) - window that covers the whole primary screen
         const int sx = GetSystemMetrics(SM_XVIRTUALSCREEN);
         const int sy = GetSystemMetrics(SM_YVIRTUALSCREEN);
         const int sw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
@@ -147,11 +147,11 @@ void Overlay::loop() {
 
     bool lastEnabled = false;
     while (running_.load()) {
-        // مهم جداً: لازم الخيط يفرّغ طابور رسائله (PeekMessage/DispatchMessage).
-        // بدونه أي رسالة للنافذة (WM_DISPLAYCHANGE / WM_ACTIVATEAPP / WM_PAINT ...)
-        // — وأهمها عند تغيير الفوكس أو طور العرض (Fullscreen ↔ Desktop) — ما تُعالَج،
-        // فـ Windows يعتبر النافذة "Not Responding" ويطلع "ow2_aimassist.exe is not responding"
-        // ويقفل البرنامج كله بعد 5 ثواني. هذا كان سبب التعليق المتكرر.
+        // Message pump: REQUIRED (PeekMessage/DispatchMessage).
+        // Without it the overlay stops processing window messages (WM_DISPLAYCHANGE / WM_ACTIVATEAPP / WM_PAINT ...)
+        // -> Windows marks the process "Not Responding" when the mode changes (Fullscreen -> Desktop).
+        // That was the root cause of the earlier hangs during display mode changes.
+        // Keep this pump in place.
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) { running_.store(false); break; }

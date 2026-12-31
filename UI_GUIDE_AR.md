@@ -1,168 +1,167 @@
-# 🎨 UI Guide — Project OW AIM ASSIST · Rounded Edition (v3.1)
+# 🎨 UI Guide — Project OW AIM ASSIST · Metal / Graffiti Edition (v3.2)
 
-> هذا الدليل يوثّق **نظام التصميم** والملفات التي تغيّرت في إعادة تصميم الواجهة (JINX / AKALI).
-> الكود الكامل في `src/gui.cpp` و `src/gui.hpp`. لا تغيير في منطق التصويب أو القراءة.
-> نسخة احتياطية من الواجهة القديمة: `backup_ui_v3/gui.cpp` و `backup_ui_v3/gui.hpp`.
+> This guide documents the **design system** and the files that changed for the UI redesign (JINX / AKALI).
+> Full code in `src/gui.cpp` and `src/gui.hpp`. No change to the aim/read logic.
+> Backup of the older UI: `backup_ui_v3/gui.cpp` and `backup_ui_v3/gui.hpp` (not shipped here).
 
 ---
 
-## 0) تحديث v3.2 — "Metal / Graffiti" (مطابقة النماذج المرفقة)
+## 0) v3.2 — "Metal / Graffiti" (matching the reference designs)
 
-الواجهة الآن **ألواح معدنية مشطوفة الزوايا (chamfer)** بإطار مزدوج + نويز + ظل داخلي + أقواس زاوية مضيئة ومقابض زوايا، مع زخارف مرسومة إجرائياً لكل ثيم:
+The UI is now **chamfered metal plates** with a double frame + noise + inner shadow + glowing corner
+brackets and small corner handles, with procedurally drawn decorations per theme:
 
-| العنصر | JINX | AKALI |
+| Element | JINX | AKALI |
 |---|---|---|
-| الأساس | `bg #070A16→#0C0F22` · لوح `#141A2E→#0C1020` · إطار `#2B3352` | `bg #030908→#061411` · لوح `#0F231D→#091512` · إطار `#1F463B` |
-| الأكسنتات | سماوي `#00E5FF` · بنفسجي `#B04DFF` · وردي `#FF007F` | يشم `#00FF88` · تيل `#00E5FF` · قرمزي `#B8141F` |
-| نص / ثانوي / خافت | `#F0F4FF` / `#B6BFE0` / `#808CB8` | `#EEFBF5` / `#B2D4C7` / `#7FA595` |
-| AIM ON | تدرّج أفقي `#00E5FF→#B04DFF→#FF007F` + رشّات وشرارات | تدرّج رأسي `#4DFFB0→#00CC66` + حدّ و لمعة علوية |
-| EXIT | `#4E1826→#2B0C14` إطار `#C23A5E` نص `#FF8AA6` + خربشة X | `#4A0D12→#22070A` إطار `#B0141F` نص `#FF6B6B` |
-| المسارات | تدرّج `#00E5FF→#B04DFF→#FF007F` | تدرّج `#00FF88→#00E5FF` |
-| المقابض | FOV: جمجمة وردية · الباقي: رصاصة (جسم متدرّج + رأس وردي) | كوناي (حلقة + نصل فضي) |
-| خيار مفعّل (Priority) | تدرّج `#2F9BFF→#7B4DFF→#E0409C` + نص أبيض | `[ ... ]` يشم + هالة + حد |
-| زخارف | برق · سحابة · X · وجه قرش بأسنان · قنبلة · رشّات · قطرات طلاء · "POW-POW" · "BOOM!" · شرائط تحذير · شرارات | كانجي 忍影 + شقّ قرمزي · تنينان/أفعوانيات · قناع أوني · شرائط تحذير · إطار متقطّع · شقوق كوناي · قرنا دراغون على شريحة AKALI |
-| الفوتر | سماوي `#00E5FF` 67% | تيل `#00E5FF` 67% |
+| Base | `bg #070A16→#0C0F22` · plate `#141A2E→#0C1020` · frame `#2B3352` | `bg #030908→#061411` · plate `#0F231D→#091512` · frame `#1F463B` |
+| Accents | cyan `#00E5FF` · violet `#B04DFF` · pink `#FF007F` | emerald `#00FF88` · teal `#00E5FF` · crimson `#B8141F` |
+| Text / dim / muted | `#F0F4FF` / `#B6BFE0` / `#808CB8` | `#EEFBF5` / `#B2D4C7` / `#7FA595` |
+| AIM ON | horizontal gradient `#00E5FF→#B04DFF→#FF007F` + splatters & sparks | vertical gradient `#4DFFB0→#00CC66` + border & top highlight |
+| EXIT | `#4E1826→#2B0C14` frame `#C23A5E` text `#FF8AA6` + X scribble | `#4A0D12→#22070A` frame `#B0141F` text `#FF6B6B` |
+| Tracks | gradient `#00E5FF→#B04DFF→#FF007F` | gradient `#00FF88→#00E5FF` |
+| Thumbs | FOV: pink skull · others: bullet (gradient body + pink tip) | kunai (ring + silver blade) |
+| Active choice (Priority) | gradient `#2F9BFF→#7B4DFF→#E0409C` + white text | `[ ... ]` emerald + glow + border |
+| Decorations | bolt · cloud · X · shark-teeth face · bomb · splatters · paint drips · "POW-POW" · "BOOM!" · hazard stripes · sparks | kanji 忍影 + crimson slash · dragons/serpents · oni mask · hazard stripes · dashed frame · kunai slashes · dragon horns on the AKALI chip |
+| Footer | cyan `#00E5FF` 67% | teal `#00E5FF` 67% |
 
-> المراجع التي فُتحت في المتصفح أثناء هذا التحديث: Aertheria Protocol (Aller Studio) — إطارات شعرية + خطوط بعلامات + شرائط تحذير؛ Cyberpunk HUD Interface (Damon D.) — مقابض زوايا مربعة + علامات X/+ على أسود. الصور محفوظة في `scans/refs/`.
+> References opened while doing this update: Aertheria Protocol (Aller Studio) — wire frames + tick rules + hazard stripes; Cyberpunk HUD Interface (Damon D.) — square corner handles + X/+ marks on black.
 
 ---
 
-## 1) التقنية
+## 1) Technology
 
-| العنصر | القيمة |
+| Item | Value |
 |---|---|
-| اللغة / الإطار | C++17 · Win32 (x64) |
-| الرسم | GDI+ مرسوم يدوياً بالكامل (Custom-drawn، بدون أي عناصر تحكم أصلية) |
-| النافذة | `WS_POPUP` بلا إطار نظام + شريط عنوان مدمج (سحب/تصغير/إغلاق) |
-| الزوايا الدائرية للنافذة | `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` (Windows 11) |
-| مكافحة الوميض | Double-buffer (DIB section + BitBlt) |
-| DPI | خيط الواجهة فقط Per-Monitor-Aware v2 + تكبير متجهي (`scale = dpi/96`) |
-| المكتبات المضافة للربط | `gdiplus` · `dwmapi` (في `CMakeLists.txt` فقط) |
-| الحد الأدنى للنظام | Windows 10 1703+ (لوجود `SetThreadDpiAwarenessContext`) — المختبر: Windows 11 10.0.26300 |
+| Language / framework | C++17 · Win32 (x64) |
+| Rendering | GDI+ fully custom-drawn (no native controls) |
+| Window | `WS_POPUP` without a system frame + integrated title bar (drag/minimize/close) |
+| Rounded window corners | `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` (Windows 11) |
+| Flicker control | Double-buffer (DIB section + BitBlt) |
+| DPI | GUI thread only Per-Monitor-Aware v2 + vector scaling (`scale = dpi/96`) |
+| Added link libraries | `gdiplus` · `dwmapi` (in `CMakeLists.txt` only) |
+| Minimum OS | Windows 10 1703+ (needs `SetThreadDpiAwarenessContext`) — tested: Windows 11 10.0.26300 |
 
 ---
 
-## 2) نظام التصميم (Design Tokens)
+## 2) Design system (Design Tokens)
 
-### 2.1 المقاسات (spacing / radius / type)
+### 2.1 Sizes (spacing / radius / type)
 
-| Token | القيمة (وحدة 96-DPI منطقية) | الاستخدام |
+| Token | Value (logical 96-DPI unit) | Usage |
 |---|---|---|
-| `space-1..6` | 4 · 8 · 12 · 16 · 20 · 24 px | المسافات الداخلية والخارجية |
-| `radius-xs` | 6 px | شرائح صغيرة |
-| `radius-sm` | 8–9 px | حقول البحث · صفوف القائمة · مفاتيح صغيرة |
-| `radius-md` | 11–12 px | أزرار صغيرة · حقول · مفتاح الثيم |
-| `radius-btn` | 14 px | زر AIM · زر EXIT · القائمة المنسدلة |
-| `radius-card` | 16 px | الكروت (الحالة · الضبط) |
-| `radius-pill` | 999 (نصف الارتفاع) | مفاتيح التبديل (Switch) · مفتاح الثيم |
-| `stroke` | 1 px (تركيز/تحديد: 1.2–1.5 px) | كل الحدود |
-| `type-title` | 14.5 px Bold | عنوان التطبيق |
-| `type-h2` | 12.5–13.5 px Bold | حالة الاتصال · زر AIM |
-| `type-body` | 11.5–12.5 px Regular/Bold | العناوين والقيم |
-| `type-small` | 10–10.5 px | الوصف · سطر الحالة الثاني/الثالث |
-| `type-caption` | 9.5 px Bold (UPPERCASE) | عناوين الأقسام (TUNING / TARGET PROFILE …) |
-| الخط | Segoe UI (النظام) — الكانجي: MS Gothic مع بدائل | — |
+| `space-1..6` | 4 · 8 · 12 · 16 · 20 · 24 px | inner and outer spacing |
+| `radius-xs` | 6 px | small chips |
+| `radius-sm` | 8–9 px | search field · list rows · small keys |
+| `radius-md` | 11–12 px | small buttons · fields · theme switch |
+| `radius-btn` | 14 px | AIM button · EXIT button · dropdown |
+| `radius-card` | 16 px | cards (status · tuning) |
+| `radius-pill` | 999 (half height) | toggle switches · theme chip |
+| `stroke` | 1 px (focus/selected: 1.2–1.5 px) | all borders |
+| `type-title` | 14.5 px Bold | app title |
+| `type-h2` | 12.5–13.5 px Bold | connection state · AIM button |
+| `type-body` | 11.5–12.5 px Regular/Bold | labels and values |
+| `type-small` | 10–10.5 px | hints · second/third status line |
+| `type-caption` | 9.5 px Bold (UPPERCASE) | section headings (TUNING / TARGET PROFILE …) |
+| Font | Segoe UI (system) — kanji: MS Gothic with fallbacks | — |
 
-> قاعدة التدوير البصري (Material 3): الكرت 16px وحشوه 12px ⟹ العناصر الداخلية 8–12px وليس 16px.
+> Optical rounding rule (Material 3): card 16px with 12px padding => inner elements 8–12px, not 16px.
 
-### 2.2 لوحة JINX — "أزرق كهربائي / بنفسجي / لمسة ماجنتا"
+### 2.2 JINX palette — "electric blue / violet / touch of magenta"
 
-| Token | Hex | الاستخدام | التباين المتحقق |
+| Token | Hex | Usage | Verified contrast |
 |---|---|---|---|
-| `bg0` / `bg1` | `#070A18` → `#0C1230` | خلفية النافذة (تدرّج رأسي) | — |
-| `card` | `#0F1630` | سطح الكروت | — |
-| `cardHi` | `#141D3D` | hover / سطح مرتفع | — |
-| `track` | `#1B2650` | مسار المنزلق | — |
-| `stroke` / `strokeSoft` | `#212C56` / `#1A2447` | الحدود | — |
-| `text` | `#EAF2FF` | النص الأساسي | 15.83:1 على card · 17.49:1 على bg0 |
-| `textDim` | `#A9B6DC` | نص ثانوي | 8.84:1 على card |
-| `muted` | `#7E8DBA` | تسميات خافتة | 5.44:1 على card |
-| `accent` | `#33C6FF` | أزرق كهربائي (تعبئة/مؤشرات) | 9.05:1 على card |
-| `accent2` | `#8A63FF` | بنفسجي كهربائي (نهاية التدرّج) | 4.51:1 على card |
-| `accent3` | `#FF3D9E` | ماجنتا Shimmer (شريحة JINX · الزخرفة) | 5.45:1 على card |
-| `danger` | `#FF5C7A` | EXIT / خطأ | 6.00:1 على card |
-| `ok` | `#3BE0A0` | مؤشر الاتصال | 10.49:1 على card |
-| `onAccent` | `#041020` | النص فوق التدرّج | 9.69:1 على accent · 4.83:1 على accent2 |
+| `bg0` / `bg1` | `#070A18` → `#0C1230` | window background (vertical gradient) | — |
+| `card` | `#0F1630` | card surface | — |
+| `cardHi` | `#141D3D` | hover / elevated surface | — |
+| `track` | `#1B2650` | slider track | — |
+| `stroke` / `strokeSoft` | `#212C56` / `#1A2447` | borders | — |
+| `text` | `#EAF2FF` | primary text | 15.83:1 on card · 17.49:1 on bg0 |
+| `textDim` | `#A9B6DC` | secondary text | 8.84:1 on card |
+| `muted` | `#7E8DBA` | faint labels | 5.44:1 on card |
+| `accent` | `#33C6FF` | electric blue (fills/indicators) | 9.05:1 on card |
+| `accent2` | `#8A63FF` | electric violet (gradient end) | 4.51:1 on card |
+| `accent3` | `#FF3D9E` | Shimmer magenta (JINX chip · decoration) | 5.45:1 on card |
+| `danger` | `#FF5C7A` | EXIT / error | 6.00:1 on card |
+| `ok` | `#3BE0A0` | connection indicator | 10.49:1 on card |
+| `onAccent` | `#041020` | text over the gradient | 9.69:1 on accent · 4.83:1 on accent2 |
 
-### 2.3 لوحة AKALI — "أخضر الظل / يشم / قرمزي خفيف"
+### 2.3 AKALI palette — "shadow green / shimmer / soft crimson"
 
-| Token | Hex | الاستخدام | التباين المتحقق |
+| Token | Hex | Usage | Verified contrast |
 |---|---|---|---|
-| `bg0` / `bg1` | `#050A09` → `#08120F` | خلفية النافذة | — |
-| `card` | `#0B1613` | سطح الكروت | — |
+| `bg0` / `bg1` | `#050A09` → `#08120F` | window background | — |
+| `card` | `#0B1613` | card surface | — |
 | `cardHi` | `#10201B` | hover | — |
-| `track` | `#14261F` | مسار المنزلق | — |
-| `stroke` / `strokeSoft` | `#1C332C` / `#152722` | الحدود | — |
-| `text` | `#E8F5EF` | النص الأساسي | 16.46:1 على card · 17.78:1 على bg0 |
-| `textDim` | `#A9C4B9` | نص ثانوي | 9.91:1 على card |
-| `muted` | `#7E9E90` | تسميات خافتة | 6.31:1 على card |
-| `accent` | `#3EE6A3` | يشم نيون (تحديد · مؤشرات) | 11.47:1 على card |
-| `accent2` | `#19A97F` | يشم أغمق (نهاية التدرّج) | 6.17:1 على card |
-| `accent3` | `#E5484D` | قرمزي خفيف (الشرطة/الحلقة في العنوان) | 4.71:1 على card |
-| `danger` | `#F26468` | EXIT / خطأ | 5.97:1 على card |
-| `ok` | `#3EE6A3` | مؤشر الاتصال | 11.47:1 |
-| `aim-BG` (ON) | `#17564A` → `#0E3A31` | زر AIM في حالة ON (سطح داكن هادئ بدل النيون) | نص `#E8F5EF`: 7.60:1 / 11.23:1 · `accent` على `#0E3A31`: 7.82:1 |
+| `track` | `#14261F` | slider track | — |
+| `stroke` / `strokeSoft` | `#1C332C` / `#152722` | borders | — |
+| `text` | `#E8F5EF` | primary text | 16.46:1 on card · 17.78:1 on bg0 |
+| `textDim` | `#A9C4B9` | secondary text | 9.91:1 on card |
+| `muted` | `#7E9E90` | faint labels | 6.31:1 on card |
+| `accent` | `#3EE6A3` | neon emerald (selection · indicators) | 11.47:1 on card |
+| `accent2` | `#19A97F` | darker emerald (gradient end) | 6.17:1 on card |
+| `accent3` | `#E5484D` | soft crimson (slash/ring in the title) | 4.71:1 on card |
+| `danger` | `#F26468` | EXIT / error | 5.97:1 on card |
+| `ok` | `#3EE6A3` | connection indicator | 11.47:1 |
+| `aim-BG` (ON) | `#17564A` → `#0E3A31` | AIM button when ON (calm dark surface instead of neon) | text `#E8F5EF`: 7.60:1 / 11.23:1 · `accent` on `#0E3A31`: 7.82:1 |
 
-### 2.4 حالات العناصر
+### 2.4 Component states
 
-| العنصر | Normal | Hover | Active (Pressed) | Disabled / فراغ |
+| Element | Normal | Hover | Active (Pressed) | Disabled / empty |
 |---|---|---|---|---|
-| زر أساسي (AIM) OFF | `card` + حد `strokeSoft` + نص `textDim` | `cardHi` + حد `accent` + نص `text` | `track` (أو طبقة سوداء 16%) | — |
-| زر أساسي (AIM) ON — JINX | تدرّج `accent→accent2` + نص `onAccent` | + طبقة بيضاء 9% | + طبقة سوداء 16% | — |
-| زر أساسي (AIM) ON — AKALI | تدرّج `#17564A→#0E3A31` + حد `accent` 150 | + طبقة `accent` 10% + حد 225 | + طبقة سوداء 16% | — |
-| زر خطر (EXIT) | تعبئة `danger` 12% + حد 120 | تعبئة 23% + حد 205 | تعبئة 31% | — |
-| زر ثانوي (Save/Reload) | `card` + حد `strokeSoft` + نص `textDim` | `cardHi` + حد `accent` 140 + نص `text` | `track` | — |
-| زر Reset profile | مثل الثانوي لكن Hover بلون `danger` | — | — | — |
-| مفتاح تبديل (Switch) ON | تدرّج `accent→accent2` + مقبض `onAccent` يمين | — | — | OFF: خلفية `bg0` + حد `stroke` + مقبض `muted` يسار |
-| منزلق — مسار | `track` 6px (نصف قطر 3) | — | — | — |
-| منزلق — الجزء الممتلئ | تدرّج `accent→accent2` | — | — | — |
-| منزلق — مقبض | دائرة 8px بيضاء `#F3F7FF` + حلقة `accent` 2px | قطر 9px + هالة `accent` 17% | مثل Hover | — |
-| منزلق — القيمة | `textDim` | `accent` | `accent` | — |
-| شريحة الثيم | نص `muted` + نقطة 60% | `cardHi` + نص `textDim` | — | المختار: تدرّج لون الثيم 30–38% + حد 190 |
-| صف قائمة البروفايل | نص `textDim` + ID `muted` | `track` + نص `text` | — | المختار حالياً: `accent` 13% + نص `accent` Bold |
-| حقل البحث | `bg0` 85% + حد `strokeSoft` + placeholder `muted` | — | — | Focus: مؤشر كتابة `accent` يومض كل 200ms |
-| "No hero matches" | نص `muted` (حالة فراغ/معطّل) | — | — | — |
+| Primary button (AIM) OFF | `card` + `strokeSoft` border + `textDim` text | `cardHi` + `accent` border + `text` text | `track` (or 16% black layer) | — |
+| Primary button (AIM) ON — JINX | gradient `accent→accent2` + `onAccent` text | + 9% white layer | + 16% black layer | — |
+| Primary button (AIM) ON — AKALI | gradient `#17564A→#0E3A31` + `accent` border 150 | + 10% `accent` layer + border 225 | + 16% black layer | — |
+| Danger button (EXIT) | `danger` fill 12% + border 120 | fill 23% + border 205 | fill 31% | — |
+| Secondary button (Save/Reload) | `card` + `strokeSoft` border + `textDim` text | `cardHi` + `accent` border 140 + `text` text | `track` | — |
+| Reset profile button | like secondary but Hover uses `danger` | — | — | — |
+| Toggle switch ON | gradient `accent→accent2` + `onAccent` knob right | — | — | OFF: `bg0` fill + `stroke` border + `muted` knob left |
+| Slider — track | `track` 6px (radius 3) | — | — | — |
+| Slider — filled part | gradient `accent→accent2` | — | — | — |
+| Slider — thumb | 8px white circle `#F3F7FF` + `accent` ring 2px | 9px diameter + `accent` glow 17% | like Hover | — |
+| Slider — value | `textDim` | `accent` | `accent` | — |
+| Theme chip | `muted` text + dot 60% | `cardHi` + `textDim` text | — | Selected: theme color gradient 30–38% + border 190 |
+| Profile list row | `textDim` text + `muted` ID | `track` + `text` text | — | Currently selected: `accent` 13% + `accent` Bold text |
+| Search field | `bg0` 85% + `strokeSoft` border + `muted` placeholder | — | — | Focus: `accent` caret blinking every 200ms |
+| "No hero matches" | `muted` text (empty/disabled state) | — | — | — |
 
 ---
 
-## 3) خريطة العناصر (Layout 600×800 منطقي)
+## 3) Element map (layout 600×800 logical)
 
-| المنطقة | العنصر | الوظيفة / السلوك |
+| Area | Element | Function / behavior |
 |---|---|---|
-| 0–52 | شريط العنوان | سحب (HTCAPTION) · شعار + عنوان · موتيف الشخصية · مفتاح الثيم · تصغير · إغلاق |
-| 60–126 | كرت الحالة | نقطة حالة + `WAITING FOR GAME` / `ATTACHED` / `OFFSETS NOT CONFIGURED` + سطر إحصاءات + رسالة + شارة الشخصية |
-| 134–188 | TARGET PROFILE | حقل يعرض البروفايل الحالي + سهم؛ النقر يفتح قائمة بحث منسدلة |
-| 200–250 | AIM ASSIST (F8) + EXIT (F7) | نفس أزرار النسخة السابقة |
-| 260–302 | FOV circle (F6) · Angle mode | مفتاحا تبديل (Switch) |
-| 312–652 | TUNING | 6 منزلقات: FOV · Smoothing · Max step · Jitter · Mouse scale · Poll rate |
-| 664–718 | TARGET PRIORITY | تحكّم مقطّع بثلاثة أوضاع (يحلّ محل الكومبوبوكس) |
-| 730–768 | Save now · Reload (F9) · Reset profile | نفس الأوامر |
-| 776–792 | سطر التذكير | `X2 = aim · INSERT = GUI · F6 circle · F8 toggle · F9 reload · F7 exit · auto-save ON` |
+| 0–52 | Title bar | drag (HTCAPTION) · logo + title · character motif · theme switch · minimize · close |
+| 60–126 | Status card | status dot + `WAITING FOR GAME` / `ATTACHED` / `OFFSETS NOT CONFIGURED` + stats line + message + hero badge |
+| 134–188 | TARGET PROFILE | field showing the current profile + arrow; click opens a searchable dropdown |
+| 200–250 | AIM ASSIST (F8) + EXIT (F7) | same buttons as before |
+| 260–302 | FOV circle (F6) · Angle mode · Wall check | three toggle switches (Switch) |
+| 312–652 | TUNING | 6 sliders: FOV · Smoothing · Max step · Jitter · Mouse scale · Poll rate |
+| 664–718 | TARGET PRIORITY | 3-way segmented control (replaces the combo box) |
+| 730–768 | Save now · Reload (F9) · Reset profile | same commands |
+| 776–792 | Hint line | `X2 = aim · INSERT = GUI · F6 circle · F8 toggle · F9 reload · F7 exit · auto-save ON` |
 
-### التفاعل
-- **ماوس**: hover لكل عنصر · الضغط على AIM/EXIT/Save/Reload/Reset ينفّذ عند الإفلات داخل الزر · المفاتيح والتحكّم المقطّع ينفّذان فوراً عند الضغط.
-- **المنزلقات**: النقر/السحب على المسار · عجلة الماوس فوق المنزلق = خطوة واحدة.
-- **قائمة البروفايلات**: كتابة للبحث (بالاسم أو `0xID`) · Up/Down/Home/End/Enter · Esc أو نقرة خارجها = إغلاق · عجلة الماوس = تمرير.
-- **اختصارات عامة**: `INSERT` إظهار/إخفاء النافذة (كما هي) · بقية المفاتيح يعالجها aim loop بدون تغيير.
+### Interaction
+- **Mouse**: hover on every element · pressing AIM/EXIT/Save/Reload/Reset triggers on release inside the button · switches and the segmented control trigger immediately on press.
+- **Sliders**: click/drag on the track · mouse wheel over a slider = one step.
+- **Profile list**: type to search (by name or `0xID`) · Up/Down/Home/End/Enter · Esc or a click outside closes · mouse wheel scrolls.
+- **Global hotkeys**: `INSERT` show/hide the window (unchanged) · the other keys are handled by the aim loop unchanged.
 
 ---
 
-## 4) الملفات المتأثرة
+## 4) Affected files
 
-| الملف | التغيير |
+| File | Change |
 |---|---|
-| `src/gui.hpp` | واجهة `Gui` أصبحت PIMPL (`run` + `hideConsole`) — لا رؤوس GDI+ في الهيدر |
-| `src/gui.cpp` | إعادة كتابة كاملة (1693 سطر): نظام رسم مخصّص + الثيمان + كل الأحداث |
-| `CMakeLists.txt` | ربط `gdiplus` و `dwmapi` بـ `ow2_aimassist` فقط |
-| `backup_ui_v3/` | نسخ احتياطية من `gui.cpp` / `gui.hpp` / `CMakeLists.txt` القديمة |
-| `scans/ui_redesign/*.png` | صور الاختبار (JINX/AKALI/القائمة/الحالات) |
+| `src/gui.hpp` | `Gui` is now PIMPL (`run` + `hideConsole`) — no GDI+ headers in the header |
+| `src/gui.cpp` | full rewrite: custom drawing system + both themes + all events |
+| `CMakeLists.txt` | links `gdiplus` and `dwmapi` for `ow2_aimassist` only |
 
-لم تُلمس: `aim_loop.cpp` · `frame.cpp` · `offsets.hpp` · `overlay.cpp` · `verifier*` · `config.*` · `profiles.*`.
+Untouched: `aim_loop.cpp` · `frame.cpp` · `offsets.hpp` · `overlay.cpp` · `verifier*` · `config.*` · `profiles.*`.
 
 ---
 
-## 5) كيف أعدّل الثيم؟
+## 5) How do I change the theme?
 
-كل شيء في `kThemes[2]` أعلى `src/gui.cpp` (ألوان HEX + `aimFilled` + لون الكانجي).
-- لتفتيح/تغميق أي عنصر: غيّر قيمته في الجدول فقط.
-- لإضافة ثيم ثالث: أضف عنصراً في `kThemes` + وسّع مفتاح الثيم في `drawTitleBar` و`hitTest` و`style_` (حالياً 0/1 و`gui_style` في `config.ini`).
+Everything is in `kThemes[2]` at the top of `src/gui.cpp` (HEX colors + `aimFilled` + kanji color).
+- To lighten/darken an element: change its value in the table only.
+- To add a third theme: add an entry to `kThemes` + extend the theme switch in `drawTitleBar`, `hitTest` and `style_` (currently 0/1 with `gui_style` in `config.ini`).

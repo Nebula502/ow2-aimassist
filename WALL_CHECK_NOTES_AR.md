@@ -1,74 +1,74 @@
-# ⚠️ ملاحظة اختبارية — فحص الجدران (Wall check) + Angle mode
+# ⚠️ Test notes — Wall check + Angle mode
 
-آخر تحديث: 2026-12-31 00:04 · Build: `build\Release\ow2_aimassist.exe` (305,152 بايت)
+Last update: 2026-12-31 00:04 · Build: `build\Release\ow2_aimassist.exe` (305,152 bytes)
 
 ---
 
-## 1) Angle mode — النتيجة (تم التحقق من الكود واللوج)
+## 1) Angle mode — result (verified from code and log)
 
-| البند | النتيجة |
+| Item | Result |
 |---|---|
-| التنفيذ في `aim_loop.cpp` (السطور ~237–247) | ✅ **مربوط فعلياً الآن** (كان السطر `if (cfg.angleMode)` محذوفاً/غير ظاهر في نسخة سابقة). الإعداد السابق `frac = humanizer.stepFraction(cfg.smoothFactor)` ثم: |
-| الصيغة | `focal = fr.focalPx` (من مصفوفة الإسقاط `proj.m[5] * screenH/2`) → `yawDeg = atan2(dx, focal)` · `pitchDeg = atan2(dy, focal)` → `mvx = yawDeg * frac * cfg.angleScale` |
-| الدليل من اللوج (16:07:07) | `angle aim: dx=-6.9 dy=42.9 focal=1583px -> counts=(-1,2)` — يعمل داخل اللعبة مع `hero 0x000A` (Widowmaker) و`angle_mode = 1` في `profiles.ini` |
-| إعداداتك الحالية | `config.ini`: `angle_mode = 0` · `angle_scale = 5` · `profiles.ini`: Widowmaker (`0x000A`) و Ashe (`0x0200`) عليهما `angle_mode = 1` |
+| Implementation in `aim_loop.cpp` (lines ~237–247) | ✅ **actually wired now** (the `if (cfg.angleMode)` line was missing/hidden in an earlier copy). Previous setup: `frac = humanizer.stepFraction(cfg.smoothFactor)` then: |
+| Formula | `focal = fr.focalPx` (from the projection matrix `proj.m[5] * screenH/2`) -> `yawDeg = atan2(dx, focal)` · `pitchDeg = atan2(dy, focal)` -> `mvx = yawDeg * frac * cfg.angleScale` |
+| Evidence from the log (16:07:07) | `angle aim: dx=-6.9 dy=42.9 focal=1583px -> counts=(-1,2)` — works in game with `hero 0x000A` (Widowmaker) and `angle_mode = 1` in `profiles.ini` |
+| Current settings | `config.ini`: `angle_mode = 0` · `angle_scale = 5` · `profiles.ini`: Widowmaker (`0x000A`) and Ashe (`0x0200`) have `angle_mode = 1` |
 
-**ملاحظة على معنى `angle_scale`:** القيمة 5.0 تعني "5 عدّات ماوس لكل درجة" (الافتراضي في `config.hpp` = 5.0). للضبط: عدّل **Mouse scale** في TUNING أثناء تفعيل Angle mode — يتحوّل المنزلق تلقائياً لضبط `angle_scale` (المدى 0.5–30.0).
-- `angle_scale` الحالي 5.0 يُنتج حركة كبيرة نسبياً (مثال اللوج: 43px خطأ ≈ 1.55° ≈ 7.7 عدّات → خرج فعلي 2). إن رأيت التصويب "يقفز" خفّضه، وإن كان "يسبح" ارفعه.
-- **حدّ آمن:** `maxStepPixels` (`max_step_pixels = 3.0`) يُطبَّق على الناتج في الوضعين، فلا قفزات أكبر من 3px/إطار.
-
----
-
-## 2) مشكلة "التصويب خلف الجدران" (Wall check) — ما تم إضافته
-
-### السبب
-القراءة تعتمد على `worldToScreen` فقط (`frame.cpp`) — لا يوجد أي فحص رؤية في الذاكرة أو رسوميات، فالهدف المحجوب خلف جدار له إحداثيات شاشة صالحة (يتقاطع مع FOV) فيُختار.
-
-### الحل المُنفّذ (خارجي 100%، بدون حَقن)
-1. `frame.hpp`: أُضيف لكل كيان `rayProbe` (منتصف ارتفاع الرأس `HEAD_HEIGHT * 0.5f`) + `screenRay` + `screenRayValid` + `occluded`.
-2. `frame.cpp`: إسقاط نقطة الفحص على الشاشة (نفس `view*proj`) بعد تحديد اللاعب المحلي.
-3. `aim_loop.cpp` (قبل اختيار الهدف، فقط إذا `cfg.visibility != 0`):
-   - يتحقق أن **اللعبة في المقدمة** (`GetForegroundWindow` → PID = `proc.pid()`) — وإلا يُتخطّى الفحص (الجميع ظاهرون، سلوك آمن).
-   - لكل عدو محتمل داخل FOV: يقرأ 5 بكسلات بـ `GetPixel` حول نقطة `screenRay`:
-     **أفقياً** (±4px) و**عمودياً** (±10px) + نقطة الوسط للسطوع.
-   - إذا كان التباين في **الاتجاهين** صغيراً (< 9) وسطوع النقطة ليس سماء/أسود (`60 < lum < 520`) → `e.occluded = true` ويُستبعد من اختيار الهدف.
-4. إعداد جديد **`visibility`** (افتراضي `1` = مفعّل) في `config.hpp/cpp` و `profiles.cpp` (لكل هيرو) + **مفتاح جديد "Wall check"** في الـ GUI (بجانب FOV circle و Angle mode) + لوج `wall check ON/OFF (gui)`.
-5. `config.ini` الجذر: أُضيف تعليق وشرح `visibility = 1`.
-
-### إذا لم يعمل الفحص أو أخطأ في حالات نادرة
-- **أوقف "Wall check" من الواجهة** (أو `visibility = 0` في `config.ini`) — يرجع السلوك القديم فوراً.
-- يحتاج اللعبة **fullscreen** (ليس Windowed/Borderless) لأن الفحص يعتمد على بكسلات الشاشة الفعلية.
-- يقيّم فقط الأهداف **داخل FOV** (لما `aimKey` مضغوط) ولا يمسّ بقية المنطق.
-- التكلفة: 5 نداءات `GetPixel` لكل عدو محتمل في FOV — مع ~19 كياناً وFOV 3° عملياً 0–3 أعداء → لا تأثير يُذكر على الـ Hz.
-
-### ملاحظة قياس مهمة (من اللوج)
-في لوج 16:09:01 كان اللاعب المحلي على بُعد 14.85m عن أحد الأعداء → سمك جسم الهدف على الشاشة ≈ 14px أفقي / 7px عمودي. لذلك **النسخة الأولى (3 نقاط أفقية فقط ±4px) كانت ستعتبر الهدف "جداراً" خطأً** — عولجت بإضافة الفحص العمودي (±10px) والشرط "مسطّح في الاتجاهين معاً".
+**Note on `angle_scale`:** the value 5.0 means "5 mouse counts per degree" (default in `config.hpp` = 5.0). To tune: adjust **Mouse scale** in TUNING while Angle mode is on — the slider switches automatically to `angle_scale` (range 0.5–30.0).
+- The current `angle_scale` of 5.0 produces a relatively large move (log example: 43px error ≈ 1.55° ≈ 7.7 counts -> actual output 2). If aiming "jumps", lower it; if it "drifts", raise it.
+- **Safety cap:** `maxStepPixels` (`max_step_pixels = 3.0`) is applied to the output in both modes, so there are no jumps larger than 3px/frame.
 
 ---
 
-## 3) ملاحظة عن اختبار Kiriko (شاشة 34_kiriko.png)
-أثناء الاختبار الأخير: البحث "kir" → Enter **اختر Kiriko فعلاً** (ظهر "Kiriko 0x0231" + "editing · Kiriko" في اللقطة)، لكن **`profiles.ini` الحالي لا يحتوي `[hero_0x0231]`** — لأن التغيير لم يُحفظ (الحفظ المؤجّل 400ms لم يُنفَّذ قبل الإغلاق في تلك الجلسة، أو أن `profiles.ini` الحالي هو نسخة المستخدم قبل الاختبار). ما زال موجوداً: `[hero_0x0003] [hero_0x000A] [hero_0x0042] [hero_0x006E] [hero_0x0200] [hero_0x04D8]` كما كانت. **يحتاج تأكيدك إذا تريد إبقاء بروفايل Kiriko.**
+## 2) "Aim behind walls" problem (Wall check) — what was added
 
-## 4) ما تم التحقق منه / لم يُتحقق
+### Cause
+Reading relies on `worldToScreen` only (`frame.cpp`) — there is no visibility check in memory or graphics, so a target hidden behind a wall still has valid screen coordinates (intersecting the FOV) and gets picked.
 
-| الاختبار | النتيجة |
+### Implemented fix (100% external, no injection)
+1. `frame.hpp`: added per entity `rayProbe` (mid head height `HEAD_HEIGHT * 0.5f`) + `screenRay` + `screenRayValid` + `occluded`.
+2. `frame.cpp`: projects the probe point to the screen (same `view*proj`) after the local player is identified.
+3. `aim_loop.cpp` (before target picking, only when `cfg.visibility != 0`):
+   - checks the **game is in the foreground** (`GetForegroundWindow` -> PID = `proc.pid()`) — otherwise the check is skipped (everyone counts as visible, safe fallback).
+   - for every candidate enemy inside the FOV: reads 5 pixels via `GetPixel` around `screenRay`:
+     **horizontally** (±4px) and **vertically** (±10px) + the center pixel for brightness.
+   - if contrast in **both directions** is small (< 9) and the brightness is not sky/black (`60 < lum < 520`) -> `e.occluded = true` and the target is skipped.
+4. New setting **`visibility`** (default `1` = on) in `config.hpp/cpp` and `profiles.cpp` (per hero) + new **"Wall check"** toggle in the GUI (next to FOV circle and Angle mode) + log `wall check ON/OFF (gui)`.
+5. `config.ini` (repo root): added a comment explaining `visibility = 1`.
+
+### If the check fails or misbehaves in rare cases
+- **Turn "Wall check" off in the UI** (or `visibility = 0` in `config.ini`) — the old behaviour returns immediately.
+- Requires the game in **fullscreen** (not Windowed/Borderless) because the check reads real screen pixels.
+- It only evaluates targets **inside the FOV** (while `aimKey` is held) and does not touch the rest of the logic.
+- Cost: 5 `GetPixel` calls per candidate enemy inside the FOV — with ~19 entities and FOV 3° that is practically 0–3 enemies -> no noticeable impact on Hz.
+
+### Important measurement note (from the log)
+In the 16:09:01 log the local player was 14.85m from one enemy -> the target body on screen is ≈ 14px wide / 7px tall. So **the first version (3 horizontal samples at ±4px only) would have treated a target as a "wall" by mistake** — fixed by adding the vertical check (±10px) and the condition "flat in both directions".
+
+---
+
+## 3) Note about the Kiriko test (screenshot 34_kiriko.png)
+In the last test: search "kir" -> Enter **did select Kiriko** ("Kiriko 0x0231" + "editing · Kiriko" appeared in the screenshot), but **the current `profiles.ini` does not contain `[hero_0x0231]`** — because the change was not saved (the 400ms delayed save did not run before closing in that session, or the current `profiles.ini` is the user's copy from before the test). Still present: `[hero_0x0003] [hero_0x000A] [hero_0x0042] [hero_0x006E] [hero_0x0200] [hero_0x04D8]` as they were. **Needs your confirmation if you want to keep the Kiriko profile.**
+
+## 4) What was verified / not verified
+
+| Test | Result |
 |---|---|
-| بناء Release نظيف (`--clean-first` + حذف كل `.obj`) | ✅ 0 أخطاء · `gui.cpp` 0 تحذيرات |
-| تشغيل الواجهة + لقطة JINX و AKALI مع مفتاح Wall check | ✅ `scans\ui_redesign\30_wallcheck_on.png` · `31_wallcheck_akali.png` · `32_final_build.png` |
-| تبديل Wall check ON→OFF→ON + حفظ تلقائي + لوج | ✅ `config.ini visibility = 1` · لوج `wall check OFF/ON (gui)` |
-| بحث البروفايل "kir" → Kiriko + تحميل بروفايلها | ✅ `34_kiriko.png` |
-| استدعاء الملف من جديد بعد إعداده لبرنامج قديم (تحديث التسلسل) | كان سبب تعليق اختباري (ترتيب عمليات الملفات) — لا علاقة له بالكود |
-| **فحص الجدران فعلياً داخل اللعبة (هدف خلف جدار)** | ⚠️ **needs verification** — يحتاج ماتش/رينج مع Overwatch.exe شغال؛ لا يمكن التحقق الآن (اللعبة لم تكن تعمل) |
-| **Angle mode داخل اللعبة بعد التعديلات** | ✅ موجود في لوج 16:07 (قبل تعديلات اليوم) — لم يُعَد اختباره بعد آخر بناء |
-| دقة عتبات `GetPixel` (9 / 60 / 520) على خرائط مختلفة | ⚠️ need verification — إن استبعد أهدافاً ظاهرة خفّض العتبة الأفقية/العمودية أو أوقف المفتاح |
+| Clean Release build (`--clean-first` + deleting every `.obj`) | ✅ 0 errors · `gui.cpp` 0 warnings |
+| Running the UI + screenshots of JINX and AKALI with the Wall check toggle | ✅ `scans\ui_redesign\30_wallcheck_on.png` · `31_wallcheck_akali.png` · `32_final_build.png` |
+| Toggling Wall check ON->OFF->ON + auto-save + log | ✅ `config.ini visibility = 1` · log `wall check OFF/ON (gui)` |
+| Profile search "kir" -> Kiriko + loading its profile | ✅ `34_kiriko.png` |
+| Relaunching the exe after it was replaced (file ordering) | caused a test failure (file operations order) — not related to the code |
+| **Wall check for real in game (target behind a wall)** | ⚠️ **needs verification** — needs a match/range with Overwatch.exe running; cannot verify now (the game was not running) |
+| **Angle mode in game after today's changes** | ✅ present in the 16:07 log (before today's edits) — not re-tested after the last build |
+| `GetPixel` thresholds (9 / 60 / 520) on different maps | ⚠️ needs verification — if it skips visible targets, lower the thresholds or turn the toggle off |
 
 ---
 
-## 5) الملفات المعدّلة اليوم
-- `src/frame.hpp` · `src/frame.cpp` — حقول `rayProbe / screenRay / screenRayValid / occluded` + الإسقاط.
-- `src/aim_loop.cpp` — بلوك فحص الرؤية + شرط استبعاد `occluded` + `entsMut`.
+## 5) Files changed today
+- `src/frame.hpp` · `src/frame.cpp` — `rayProbe / screenRay / screenRayValid / occluded` fields + projection.
+- `src/aim_loop.cpp` — visibility check block + `occluded` skip condition + `entsMut`.
 - `src/config.hpp` · `src/config.cpp` — `visibility` (load/save/clamp).
-- `src/profiles.cpp` — حفظ/تطبيق `visibility` لكل هيرو.
-- `src/gui.cpp` — مفتاح "Wall check" (3 مفاتيح بالصف) + layout `rcTg_[3]` + `H_TG_VIS`.
-- `config.ini` (الجذر) — شرح `visibility`.
-- نسخ احتياطية: `backup_ui_v3\*_before_wallcheck.*` · `gui_before_visibility.cpp` · `config.before_visibility_test.ini`.
+- `src/profiles.cpp` — save/apply `visibility` per hero.
+- `src/gui.cpp` — "Wall check" toggle (3 toggles per row) + layout `rcTg_[3]` + `H_TG_VIS`.
+- `config.ini` (root) — comment for `visibility`.
+- Backups (not shipped): `backup_ui_v3\*_before_wallcheck.*` · `gui_before_visibility.cpp` · `config.before_visibility_test.ini`.

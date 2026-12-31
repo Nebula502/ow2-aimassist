@@ -4,5 +4,5 @@
 #endif
 #include <windows.h>
 
-// واجهة أداة الأوفستات (ثيم داكن) — ow2_offsets.exe بدون وسائط.
+// Offsets verifier GUI (standalone window) - used by ow2_offsets.exe when run without arguments.
 int runVerifierGui(HINSTANCE inst);

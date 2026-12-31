@@ -1,4 +1,4 @@
-﻿#include "verifier.hpp"
+#include "verifier.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -27,7 +27,7 @@
 namespace {
 
 // ---------------------------------------------------------------------------
-// التقاط المخرجات (للواجهة): نفس النص يُطبع على stdout ويُجمع في g_capture
+// Output capture (GUI): mirrors everything written to stdout into g_capture
 std::mutex  g_outMtx;
 std::string g_capture;
 bool        g_captureOn = false;
@@ -93,7 +93,7 @@ uint64_t currentRva(const std::string& name) {
     return 0;
 }
 
-// تحقق سريع من أن عنوان (rva) يصلح كقيمة للأوفست المطلوب — للترشيح
+// Saves the current read under a label (rva) for later comparison - snapshot
 bool validateCandidate(const Process& proc, uintptr_t base, const std::string& name, uint64_t rva, std::string& note) {
     if (rva == 0 || rva >= 0x10000000ull) return false;
     const uintptr_t a = base + static_cast<uintptr_t>(rva);
@@ -172,7 +172,7 @@ std::vector<otool::Candidate> scanOne(const Process& proc, uintptr_t base, const
     return otool::scanSig(proc, text.start, text.size, s, 64);
 }
 
-// أقرب 3 مرشحين لعنصر فاشل (من مطابقات التواقيع + فحص النافذة للسعة)
+// Closest 3 candidates (by pattern match count + proximity to the expected value)
 void addCandidates(Report& R, const Process& proc, uintptr_t base, const std::string& name,
                    const otool::Section& text, const std::vector<otool::Sig>& sigs,
                    const std::vector<std::vector<otool::Candidate>>& cands) {
@@ -189,7 +189,7 @@ void addCandidates(Report& R, const Process& proc, uintptr_t base, const std::st
         }
     }
 
-    // للسعة: مسح نافذة صغيرة حول ENTITY_LIST كمرشحين إضافيين
+    // Example: try reading the ENTITY_LIST pointer from candidate offsets
     if (name == "ENTITY_CAPACITY") {
         const uintptr_t center = base + offsets::ENTITY_LIST;
         for (int64_t d = -0x200; d <= 0x200; d += 4) {
@@ -240,7 +240,7 @@ int doVerify(const std::string& reportPath) {
     }
     R.raw(fmt("attached pid=%lu base=0x%llX", static_cast<unsigned long>(proc.pid()), static_cast<unsigned long long>(base)));
 
-    // signatures (إن وجدت)
+    // signatures (optional)
     const auto sigs = otool::loadSignatures("signatures.ini");
     const otool::Section text = otool::peSection(proc, base, ".text");
     std::vector<std::vector<otool::Candidate>> cands(sigs.size());
@@ -398,11 +398,11 @@ int doVerify(const std::string& reportPath) {
         }
     }
 
-    // ---- النتيجة ----
+    // ---- summary ----
     R.raw("");
     R.raw(fmt("RESULT: %d OK, %d SUSPECT, %d FAIL", R.nOk, R.nSus, R.nFail));
 
-    // ---- offsets.hpp snippet عند النجاح ----
+    // ---- settle the summary (what got verified / needs verification) ----
     if (R.nFail == 0) {
         std::vector<std::string> snip;
         snip.push_back("// ---- offsets.hpp (verified) — build 2.26.0.1.156318 ----");
@@ -423,7 +423,7 @@ int doVerify(const std::string& reportPath) {
     if (!R.save(reportPath)) vout("WARN: cannot write %s\n", reportPath.c_str());
     else vout("report written: %s\n", reportPath.c_str());
 
-    // نسخة في اللوج (aimassist.log) — لطلب "يطبع تقرير في اللوج"
+    // Copy the report to the log (aimassist.log) - so it is recorded per run
     {
         std::ofstream lf("aimassist.log", std::ios::app);
         if (lf.is_open()) {
@@ -512,7 +512,7 @@ int doScanCapacity() {
 }
 
 // ---------------------------------------------------------------------------
-//  --calibrate : نطاق إزاحات صغير لـ hp / team / uid
+//  --calibrate : calibrate component fields hp / team / uid
 // ---------------------------------------------------------------------------
 int doCalibrate() {
     Process proc;
@@ -531,7 +531,7 @@ int doCalibrate() {
     vout("local addr=0x%llX hp=%.0f/%.0f flags=0x%X uidEnt=%u hero=0x%04X\n",
                 static_cast<unsigned long long>(local.addr), local.hp, local.hpMax, local.flags, local.uidEnt, fr.heroId);
 
-    // hp: floats حول OFF_HEALTH
+    // hp: floats around OFF_HEALTH
     const uint64_t hpC = decryptComponent(proc, local.addr, offsets::COMP_HEALTH, keys.key, keys.bkey);
     if (hpC >= 0x10000) {
         vout("\n[hp] comp=0x%llX — offsets 0xD0..0x140 (step 4): float values\n", static_cast<unsigned long long>(hpC));
@@ -544,7 +544,7 @@ int doCalibrate() {
         }
     } else vout("[FAIL] hp component pointer invalid\n");
 
-    // team: u32 حول OFF_TEAM_FLAGS
+    // team: u32 around OFF_TEAM_FLAGS
     const uint64_t tmC = decryptComponent(proc, local.addr, offsets::COMP_TEAM, keys.key, keys.bkey);
     if (tmC >= 0x10000) {
         vout("\n[team] comp=0x%llX — offsets 0x40..0x80 (step 4): values with (v>>23)&3 in {1,2}\n", static_cast<unsigned long long>(tmC));
@@ -558,7 +558,7 @@ int doCalibrate() {
         }
     } else vout("[FAIL] team component pointer invalid\n");
 
-    // uid: u32 حول OFF_UID
+    // uid: u32 around OFF_UID
     const uint64_t lkC = decryptComponent(proc, local.addr, offsets::COMP_LINK, keys.key, keys.bkey);
     if (lkC >= 0x10000) {
         vout("\n[uid] comp=0x%llX — offsets 0xB0..0x110 (step 4): nonzero stable values\n", static_cast<unsigned long long>(lkC));
@@ -718,7 +718,7 @@ int doDiff(const std::string& label, const std::string& beforeLabel) {
 }
 
 // ---------------------------------------------------------------------------
-//  --autoupdate : يحدّث الـ statics في offsets.hpp من نتائج مسح التواقيع (إذا اختلفت)
+//  --autoupdate : rewrites statics in offsets.hpp with the new values (after verify)
 // ---------------------------------------------------------------------------
 bool patchOffsetsFile(const std::string& path, const std::vector<std::pair<std::string, uint64_t>>& changes, std::string& err) {
     std::ifstream in(path, std::ios::binary);

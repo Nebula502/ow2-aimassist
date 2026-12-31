@@ -7,20 +7,20 @@
 #include "runtime.hpp"
 
 // -----------------------------------------------------------------------------
-//  Gui — نافذة تحكم Project OW AIM ASSIST (نسخة v3.1 "Rounded Edition")
+//  Gui - control window for Project OW AIM ASSIST (v3.2 "Metal / Graffiti")
 //
-//  واجهة مُخصّصة بالكامل (Custom-drawn) على GDI+:
-//    * نافذة بلا إطار نظام (WS_POPUP) + شريط عنوان مدمج (سحب / تصغير / إغلاق)
-//    * ثيمان: JINX (بنفسجي/أزرق كهربائي/ماجنتا) · AKALI (أخضر داكن/أحمر خفيف)
-//    * كل العناصر دائرية الحواف: كروت، أزرار، مفاتيح تبديل، منزلقات، قوائم
-//    * حالات كاملة لكل عنصر: normal / hover / pressed / disabled + focus للبحث
-//    * نفس وظائف النسخة السابقة بدون أي تغيير في منطق التصويب:
-//        - AIM ON/OFF (F8) · EXIT (F7) · FOV circle (F6) · Angle mode
-//        - 6 منزلقات (FOV / Smoothing / Max step / Jitter / Mouse scale / Poll rate)
-//        - TARGET PRIORITY (3 أوضاع) · PROFILE لكل شخصية + بحث + تتبّع تلقائي
-//        - Save now · Reload (F9) · Reset profile · حفظ تلقائي · INSERT إظهار/إخفاء
+//  Fully custom-drawn interface on GDI+:
+//    * frameless window (WS_POPUP) + integrated title bar (drag / minimize / close)
+//    * two themes: JINX (electric cyan/violet/magenta) and AKALI (dark emerald/crimson)
+//    * every element is rounded/chamfered: cards, buttons, switches, sliders, lists
+//    * full states for every control: normal / hover / pressed / disabled + search focus
+//    * same features as before, no changes to the aim logic:
+//        - AIM ON/OFF (F8) - EXIT (F7) - FOV circle (F6) - Angle mode - Wall check
+//        - 6 sliders (FOV / Smoothing / Max step / Jitter / Mouse scale / Poll rate)
+//        - TARGET PRIORITY (3 modes) - PROFILE per hero + search + auto tracking
+//        - Save now - Reload (F9) - Reset profile - auto-save - INSERT show/hide
 //
-//  التنفيذ مخفي بالكامل في gui.cpp (PIMPL) حتى لا يتسرّب أي من رؤوس GDI+ للغير.
+//  The implementation is fully hidden in gui.cpp (PIMPL) so no GDI+ headers leak out.
 // -----------------------------------------------------------------------------
 class Gui {
 public:
@@ -29,7 +29,7 @@ public:
     Gui(const Gui&) = delete;
     Gui& operator=(const Gui&) = delete;
 
-    // تعمل حتى إغلاق النافذة (أو حتى rt->stop == true من الخيط الآخر).
+    // Runs until the window is closed (or rt->stop becomes true from another thread).
     int run(Runtime* rt, HINSTANCE inst);
 
     static void hideConsole();

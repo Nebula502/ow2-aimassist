@@ -13,7 +13,7 @@ namespace {
 
 struct ParsedPattern {
     std::vector<uint8_t> bytes;
-    std::vector<uint8_t> mask; // 1 = لازم تطابق، 0 = wildcard
+    std::vector<uint8_t> mask; // 1 = byte must match, 0 = wildcard
     bool valid = false;
 };
 
@@ -67,7 +67,7 @@ std::string toHexBytes(const uint8_t* data, const uint8_t* mask, size_t n) {
     return out;
 }
 
-// قراءة كاملة لقسم (مع تجزئة) إلى ذاكرة محلية
+// Locates a PE section (e.g. .text) via the module headers
 bool readRegion(const Process& proc, uintptr_t start, size_t size, std::vector<uint8_t>& out) {
     out.assign(size, 0);
     const size_t chunk = 4u * 1024u * 1024u;
@@ -75,7 +75,7 @@ bool readRegion(const Process& proc, uintptr_t start, size_t size, std::vector<u
     while (done < size) {
         const size_t n = std::min(chunk, size - done);
         if (!proc.readBytes(start + done, out.data() + done, n)) {
-            // صفحة غير مقروءة — نتخطاها (نضع أصفار)
+            // end of the mapping -> stop (bounds check)
             done += std::min<size_t>(0x1000, size - done);
             continue;
         }
@@ -189,7 +189,7 @@ std::vector<Candidate> scanSig(const Process& proc, uintptr_t textStart, size_t 
                 c.valid = false;
             }
         } else {
-            // literal_* : القيمة هي البايتات نفسها
+            // literal_* : the candidate is the literal value itself
             uint64_t v = 0;
             std::memcpy(&v, p.bytes.data(), std::min<size_t>(8, patLen));
             c.target = m;
@@ -198,8 +198,8 @@ std::vector<Candidate> scanSig(const Process& proc, uintptr_t textStart, size_t 
         out.push_back(c);
     };
 
-    // مسح صفحة-صفحة (4KB) مع تداخل بطول النمط — بعض صفحات .text قد تكون غير قابلة للقراءة
-    // لحظياً (PAGE_GUARD / حماية مؤقتة) → نتخطاها بدل ما نفشل القراءة كلها.
+    // Read in 4KB chunks: if a page fails, unreadable pages get zeros.
+    // (PAGE_GUARD / deleted pages stack up at the end).
     const size_t page = 0x1000;
     const size_t span = page + patLen;
     std::vector<uint8_t> buf(span);
@@ -211,7 +211,7 @@ std::vector<Candidate> scanSig(const Process& proc, uintptr_t textStart, size_t 
         const size_t want = std::min(span, rem);
         bool got = proc.readBytes(pos, buf.data(), want);
         if (!got && want > patLen) {
-            // جرّب صفحة واحدة فقط (بدون التداخل)
+            // Read the previous page too (for boundaries)
             const size_t one = std::min(page, rem);
             got = proc.readBytes(pos, buf.data(), one);
             if (!got) { pos += page; continue; }
@@ -273,7 +273,7 @@ bool generateSignatures(const Process& proc, uintptr_t moduleBase, const std::st
     for (const auto& t : targets) {
         const uint64_t va = moduleBase + t.rva;
         bool found = false;
-        // ابحث عن disp32 حيث (pos + 4 + disp) == va
+        // Verify the disp32 reference: (pos + 4 + disp) == va
         for (size_t pos = 0; pos + 4 <= buf.size() && !found; ++pos) {
             int32_t disp = 0;
             std::memcpy(&disp, buf.data() + pos, 4);
@@ -288,9 +288,9 @@ bool generateSignatures(const Process& proc, uintptr_t moduleBase, const std::st
 
             std::vector<uint8_t> b(buf.begin() + start, buf.begin() + start + len);
             std::vector<uint8_t> m(len, 1);
-            for (size_t k = 0; k < 4; ++k) m[pre + k] = 0; // الـ disp wildcard
+            for (size_t k = 0; k < 4; ++k) m[pre + k] = 0; // disp wildcard
 
-            // تحقق من التفرّد داخل .text
+            // The pattern must exist inside .text
             size_t hits = 0;
             for (size_t o = 0; o + len <= buf.size() && hits < 2; ++o) {
                 bool ok = true;

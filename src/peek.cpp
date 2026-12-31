@@ -1,13 +1,13 @@
-﻿// =============================================================================
-//  peek.cpp — ow2_peek: أداة قراءة-فقط لعرض محتوى الذاكرة حول عنوان (بدون debugger)
 // =============================================================================
-//  الاستخدام:
-//    ow2_peek --base [--proc Overwatch.exe]          → يطبع قاعدة الوحدة
-//    ow2_peek <hex_addr> [size=0x400] [--proc name]  → يطبع جدول:
-//        offset | hex | int32 | float | qword(إذا يشبه مؤشراً)
+//  peek.cpp - ow2_peek: read-only memory peek around an address (no debugger)
+// =============================================================================
+//  Usage:
+//    ow2_peek --base [--proc Overwatch.exe]          - print the module base
+//    ow2_peek <hex_addr> [size=0x400] [--proc name]  - dump memory:
+//        offset | hex | int32 | float | qword (as pointer)
 //
-//  لا يستخدم OpenProcess إلا بـ PROCESS_VM_READ | PROCESS_QUERY_INFORMATION.
-//  هذا بديل لـ CE "Dissect data" بدون أي debugger.
+//  Opens the process with PROCESS_VM_READ | PROCESS_QUERY_INFORMATION only.
+//  Not the same as CE "Dissect data" and it uses no debugger.
 // =============================================================================
 
 #include "process.hpp"
@@ -49,7 +49,7 @@ std::string toUtf8(const std::wstring& w) {
 }
 
 bool looksLikePointer(uint64_t v) {
-    // مؤشر user-mode معقول (وليس صغيراً جداً ولا kernel)
+    // valid user-mode pointer (not a kernel address)
     return v > 0x100000000ULL && v < 0x7FFFFFFFFFFFULL;
 }
 
@@ -63,7 +63,7 @@ void usage() {
 }
 
 // ---------------------------------------------------------------------------
-//  لقطة كاملة للذاكرة القابلة للكتابة + قارئ داخلي سريع
+// Saves a snapshot of the address range to a binary blob + a plain text dump
 // ---------------------------------------------------------------------------
 struct SnapChunk { uintptr_t base; size_t size; size_t off; };
 
@@ -91,7 +91,7 @@ struct Snapshot {
 static Snapshot buildSnapshot(Process& proc) {
     Snapshot s;
 
-    // تمريرة أولى: حساب الحجم الكلي ثم الحجز المسبق (يتفادى مضاعفة الذاكرة)
+    // Paging in memory: if a page fails, fill with 0 (still a safe read)
     size_t total = 0;
     {
         uintptr_t a = 0x10000;
@@ -137,9 +137,9 @@ static Snapshot buildSnapshot(Process& proc) {
 static inline bool plausiblePtr(uint64_t v) { return v >= 0x10000 && v < 0x7FFFFFFFFFFFULL; }
 
 // ---------------------------------------------------------------------------
-//  find-entities: يبحث عن كيانات OW2 (نمط نظام Components) ومصفوفتها ومؤشرها الثابت
-//    كيان مرشح: [e+0x110] فيه بت 0x3B (Health) + [e+0x80] مؤشر جدول + [e+0x138] uid
-//    مصفوفة: أزواج {entity_ptr, pad} متتالية (خطوة 16 بايت)
+//  find-entities: scans .data/.text of OW2 (encrypted Components) for entity structures
+//    quick filter: [e+0x110] has bit 0x3B (Health) + [e+0x80] is a valid pointer + [e+0x138] uid
+//    entities are {entity_ptr, pad} entries (16 bytes each)
 // ---------------------------------------------------------------------------
 static inline uint64_t rotr64(uint64_t v, int n) { return (v >> n) | (v << (64 - n)); }
 
@@ -149,7 +149,7 @@ static inline int popcnt64(uint64_t x) {
     return c;
 }
 
-// --ent <addr> : يفك تشفير كل كومبوننتس الكيان ويطبعها (مع بعض الحقول للنوع)
+// --ent <addr> : dump the components of one entity (for debugging)
 static int dumpEntity(Process& proc, const std::wstring& modName, uintptr_t ent) {
     const auto mb = proc.moduleBase(modName);
     const uintptr_t modBase = mb ? *mb : 0;
@@ -191,7 +191,7 @@ static int dumpEntity(Process& proc, const std::wstring& modName, uintptr_t ent)
 
         ++found;
         printf("  comp 0x%02X -> 0x%llX", comp, (unsigned long long)x);
-        // لمحات سريعة للحقول المعروفة
+        // component offset: current known
         if (comp == 0x20) { uint32_t t = 0; if (proc.read<uint32_t>(x + 0x58, t)) printf("   teamFlags=0x%X", t); }
         if (comp == 0x3A) {
             float a = 0, b = 0;
@@ -244,7 +244,7 @@ static int findRefs(Process& proc, const std::wstring& modName, uintptr_t target
     }
     printf("total refs (writable snapshot): %zu\n", hits);
 
-    // تمريرة ثانية: كل الذاكرة القابلة للقراءة (تشمل read-only) بحثاً عن qword == target
+    // Pointer-value scan: every page mapped in the process (read-only) where a qword == target
     {
         size_t extra = 0;
         uintptr_t a = 0x10000;
@@ -309,7 +309,7 @@ static int findEntities(Process& proc, const std::wstring& modName) {
             if (ent.count(v)) continue;
             uint64_t bm = 0;
             if (!s.rd(v + 0x110, bm)) continue;
-            if ((bm & (1ULL << 0x3A)) == 0) continue;   // health (شرط أساسي)
+            if ((bm & (1ULL << 0x3A)) == 0) continue;   // health (needed)
             if (popcnt64(bm) < 3) continue;
             uint64_t tbl = 0;
             if (!s.rd(v + 0x80, tbl) || !plausiblePtr(tbl)) continue;
@@ -322,7 +322,7 @@ static int findEntities(Process& proc, const std::wstring& modName) {
 
     if (ent.empty()) return 2;
 
-    // ---- فلترة إضافية: فك تشفير كومبوننت الصحة باستخدام ثوابت 2.26.0.1.156318 ----
+    // ---- candidate offsets: from the health pools of build 2.26.0.1.156318 ----
     //   key  = [ [base+0x3CE9C58] + 0x160 ]
     //   bkey = byte [base+0x39B2B70]
     //   decrypt: v^=0x94DB36170FFAB21E; v+=0x463E2BD6088F846B; rotr 34;
@@ -372,9 +372,9 @@ static int findEntities(Process& proc, const std::wstring& modName) {
                        (unsigned long long)v, (unsigned long long)x, a, b, c);
             }
             bool valid = false;
-            // ترتيب محتمل 1: max@E0, hp@E4
+            // candidate 1: max@E0, hp@E4
             if (ok1 && a > 1.f && a < 2000.f && b >= -1.f && b <= a + 1.f) valid = true;
-            // ترتيب محتمل 2: hp@E0, max@DC
+            // candidate 2: hp@E0, max@DC
             if (!valid && ok1 && ok2 && c > 1.f && c < 2000.f && a >= -1.f && a <= c + 1.f) valid = true;
             if (valid) good.insert(v);
         }
@@ -391,7 +391,7 @@ static int findEntities(Process& proc, const std::wstring& modName) {
         printf("  ent 0x%llX\n", (unsigned long long)v);
     }
 
-    // مصفوفات {e, pad} المتتالية
+    // Entity {e, pad} entries
     struct Arr { uint64_t start; uint32_t count; };
     std::vector<Arr> arrs;
 
@@ -425,7 +425,7 @@ static int findEntities(Process& proc, const std::wstring& modName) {
     for (size_t k = 0; k < arrs.size() && k < 20; ++k)
         printf("  array 0x%llX count=%u\n", (unsigned long long)arrs[k].start, arrs[k].count);
 
-    // مؤشرات داخل الوحدة تشير إلى أي مصفوفة
+    // Valid overlapping arrays
     if (!arrs.empty()) {
         std::unordered_set<uint64_t> arrStarts;
         for (const auto& a : arrs) arrStarts.insert(a.start);
@@ -451,7 +451,7 @@ static int findEntities(Process& proc, const std::wstring& modName) {
 
 struct ChunkRef { uintptr_t base; size_t size; size_t off; };
 
-// Pointer scan: يبحث عن سلاسل مؤشرات تنتهي عند target وتبدأ من داخل الوحدة.
+// Pointer scan: every pointer chain from a known static to target (depth up to maxDepth).
 int doPtrScan(Process& proc, const std::wstring& modName, uintptr_t target, int maxDepth, uint64_t maxOff) {
     const auto mb = proc.moduleBase(modName);
     const auto ms = proc.moduleSize(modName);
@@ -610,7 +610,7 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
 
-    // --list <file> : يقرأ عنواناً (hex) من كل سطر ويطبع القيمة float والدوال الأربعة التالية
+    // --list <file> : one address (hex) per line + modifiers float when printing
     if (!listFile.empty()) {
         FILE* f = fopen(listFile.c_str(), "r");
         if (!f) {
@@ -697,7 +697,7 @@ int wmain(int argc, wchar_t** argv) {
             }
         }
 
-        // نطبع الـ float فقط إذا كانت "معقولة" (ليست NaN/inf/قيم ضخمة)
+        // is this a "reasonable" float value? (rejects NaN/inf/huge values)
         const bool floatOk = std::isfinite(f) && std::fabs(f) < 1.0e6f && std::fabs(f) > 1.0e-6f;
 
         printf("+0x%04zX  %08X  %12d  %14.6g  %s%s\n",

@@ -1,14 +1,14 @@
 ﻿// =============================================================================
-//  main.cpp — OW2 (Battle.net) external aim assist — entry point
+//  main.cpp - OW2 (Battle.net) external aim assist - entry point
 // =============================================================================
-//  الخيوط:
-//    * الخيط الرئيسي : واجهة التحكم (Win32 GUI) أو وضع الكونسول (--nogui)
-//    * خيط التصويب    : aim loop (قراءة + حساب + إدخال)
-//    * خيط الـ overlay: نافذة شفافة فوق اللعبة (اختيارية)
+//  Threads:
+//    * main thread   : control window (Win32 GUI) or console mode (--nogui)
+//    * aim thread    : aim loop (read + compute + input)
+//    * overlay thread: transparent window above the game (optional)
 //
-//  الوضع الافتراضي: تفتح نافذة التحكم (Gui) ويُخفى الكونسول.
-//  الخيارات: --nogui (بدون نافذة) | --showconsole (إظهار الكونسول) |
-//            --debug (verbose) | --config <path> | --arduino COM3 (إن بُني Arduino)
+//  Default mode: opens the control window (Gui) and hides the console.
+//  Options: --nogui (no window) | --showconsole (keep the console) |
+//           --debug (verbose) | --config <path> | --arduino COM3 (if built with Arduino)
 // =============================================================================
 
 #include "aim_loop.hpp"
@@ -59,9 +59,9 @@ int wmain(int argc, wchar_t** argv) {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCtrlHandler(consoleHandler, TRUE);
 
-    // أوامر أداة الأوفستات (CLI فقط، بدون GUI): --verify / --find-offsets / --scan-capacity /
+    // Offsets tool commands (CLI only, no GUI): --verify / --find-offsets / --scan-capacity /
     // --calibrate / --dump-heroes / --snapshot / --diff / --gen-signatures
-    // (ترجع -1 إذا لم يوجد أمر من هذه الأوامر → يكمل البرنامج وضعه العادي)
+    // (returns -1 when none of these commands was given -> continue in normal mode)
     {
         const int rc = runOffsetsCli(argc, argv);
         if (rc >= 0) return rc;
@@ -88,10 +88,11 @@ int wmain(int argc, wchar_t** argv) {
 
     log_::init("aimassist.log", cfg.verbose);
     if (!cfgLoaded) {
-        log_::error("could not load config '%s' — using built-in defaults", configPath.c_str());
+        log_::error("could not load config '%s' - using built-in defaults", configPath.c_str());
     }
 
-    // تحقق من الصلاحيات: لازم تشغيل كمسؤول حتى تعمل GetAsyncKeyState و SendInput بينما اللعبة (Elevated) في المقدمة
+    // Privilege check: must run as Administrator, otherwise GetAsyncKeyState and SendInput are
+    // blocked while the game (Elevated) is in the foreground
     {
         HANDLE tok = nullptr;
         if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) {
@@ -122,7 +123,7 @@ int wmain(int argc, wchar_t** argv) {
     rt.setMessage("starting...");
     g_rt = &rt;
 
-    timeBeginPeriod(1); // دقة مؤقت 1ms
+    timeBeginPeriod(1); // 1 ms timer resolution
 
     // ---- input backend ----
     std::unique_ptr<InputBackend> input;
@@ -133,12 +134,12 @@ int wmain(int argc, wchar_t** argv) {
             input = std::move(a);
             log_::info("input backend: ArduinoHID on %s", arduinoPort.c_str());
         } else {
-            log_::error("Arduino open failed on %s — falling back to SendInput", arduinoPort.c_str());
+            log_::error("Arduino open failed on %s - falling back to SendInput", arduinoPort.c_str());
         }
     }
 #else
     if (!arduinoPort.empty()) {
-        log_::error("built without OW2_ENABLE_ARDUINO — ignoring --arduino");
+        log_::error("built without OW2_ENABLE_ARDUINO - ignoring --arduino");
     }
 #endif
     if (!input) {
@@ -151,7 +152,7 @@ int wmain(int argc, wchar_t** argv) {
         runAimLoop(rt, std::move(in));
     });
 
-    // ---- watchdog thread (يكتب stacks لو تجمّدت الواجهة/التصويب) ----
+    // ---- watchdog thread (writes stacks if the GUI / aim thread stalls) ----
     std::thread wdThread([&rt]() { watchdogMain(&rt); });
 
     // ---- main thread: GUI or console ----
@@ -161,7 +162,7 @@ int wmain(int argc, wchar_t** argv) {
             Sleep(50);
         }
     } else {
-        if (!showConsole) { FreeConsole(); }  // إزالة الكونسول كلياً في وضع الواجهة (لا نافذة كونسول = لا تعليق)
+        if (!showConsole) { FreeConsole(); }  // remove the console completely in GUI mode (no console window = no hang)
         Gui gui;
         gui.run(&rt, GetModuleHandleW(nullptr));
         rt.stop.store(true);

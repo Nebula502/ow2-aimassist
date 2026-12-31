@@ -1,11 +1,11 @@
-﻿#pragma once
+#pragma once
 #include <cstdint>
 
 // =============================================================================
-//  offsets.hpp — Overwatch 2 build 2.26.0.1.156318 (Battle.net)
-//  المصدر: منشورات UnknownCheats (صفحة 401 — 17 ديسمبر 2026: thanos122 #8013,
-//          maisonp2c #8014, palacestreet #8012) + تحقق مباشر على اللعبة.
-//  ملاحظة: هذه الثوابت خاصة بهذه البنية فقط — أي تحديث جديد للعبة يغيّرها.
+//  offsets.hpp - Overwatch 2 build 2.26.0.1.156318 (Battle.net)
+//  Source: UnknownCheats posts (page 401 - 17 Dec 2026: thanos122 #8013,
+//          maisonp2c #8014, palacestreet #8012) + direct in-game verification.
+//  Note: these constants are valid for this build only - any new game update changes them.
 // =============================================================================
 namespace offsets {
 
@@ -28,7 +28,7 @@ inline constexpr uint64_t VM_OFF1                = 0x20;
 inline constexpr uint64_t VM_OFF2                = 0x48;
 inline constexpr uint64_t VM_MATRIX_OFF          = 0x140;
 inline constexpr uint64_t VM_PROJ_OFF            = 0xB0;
-inline constexpr bool     VM_ROW_VECTOR          = false; // مصفوفة view*proj تُستخدم بصيغة row-vector
+inline constexpr bool     VM_ROW_VECTOR          = false; // view*proj is used as row-vector
 
 // ---- Component decryption (decrypt_component) ----
 inline constexpr uint64_t COMP_C1                = 0x94DB36170FFAB21EULL;
@@ -53,13 +53,13 @@ inline constexpr int COMP_VISIBILITY             = 0x35;
 inline constexpr int COMP_HEALTH                 = 0x3A; // pools @ +0xDC (10 × 0x18: max@+0, cur@+8)
 inline constexpr int COMP_CONTROLLER             = 0x43;
 inline constexpr int COMP_HERO                   = 0x82; // heroId @ +0xD0 (u32 & 0xFFFF)
-inline constexpr int COMP_HERO_FALLBACK          = 0x53; // احتياطي حسب دامب UC (hero_fallback)
+inline constexpr int COMP_HERO_FALLBACK          = 0x53; // fallback per UC dump (hero_fallback)
 
 // ---- field offsets ----
 inline constexpr uint64_t OFF_POS                = 0x130; // Transform worldPos (Vec3)
 inline constexpr uint64_t OFF_HEALTH_MAX         = 0xE0;
 inline constexpr uint64_t OFF_HEALTH             = 0xE4;
-// برك الصحة (health pools) — dumper: pool_base_off 0xDC, count 10, stride 0x18, max@+0, cur@+8
+// Health pools - dumper: pool_base_off 0xDC, count 10, stride 0x18, max@+0, cur@+8
 inline constexpr uint64_t OFF_HEALTH_POOL_BASE   = 0xDC;
 inline constexpr int      HEALTH_POOL_COUNT      = 10;
 inline constexpr uint64_t HEALTH_POOL_STRIDE     = 0x18;

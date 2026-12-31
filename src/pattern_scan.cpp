@@ -9,7 +9,7 @@ namespace {
 
 struct ParsedPattern {
     std::vector<uint8_t> bytes;
-    std::vector<bool>    mask; // true = يجب مطابقة البايت، false = wildcard
+    std::vector<bool>    mask; // true = byte must match, false = wildcard
     bool valid = false;
 };
 
@@ -25,7 +25,7 @@ ParsedPattern parsePattern(const char* pattern) {
         if (i >= len) break;
 
         if (pattern[i] == '?' || pattern[i] == 'x' || pattern[i] == 'X') {
-            // wildcard: ? أو ??
+            // wildcard: ? or ??
             p.bytes.push_back(0);
             p.mask.push_back(false);
             ++i;
@@ -70,7 +70,7 @@ std::optional<uintptr_t> scanRange(const Process& proc, uintptr_t base, size_t s
         const size_t toRead = std::min(chunk + patLen, remaining);
 
         if (!proc.readBytes(cursor, buffer.data(), toRead)) {
-            // صفحة غير قابلة للقراءة — نتخطاها على مستوى الصفحة (4KB)
+            // read in chunks (4KB) so a bad page does not abort everything
             cursor += 0x1000;
             continue;
         }
@@ -116,8 +116,8 @@ std::optional<uintptr_t> resolveRipRelative(const Process& proc, uintptr_t instr
         return std::nullopt;
     }
 
-    // RIP بعد التعليمة = عنوان التعليمة + طولها الكامل.
-    // نفترض أن طول التعليمة = dispOffset + 4 بايت (صحيح لـ 48 8B 05 disp32).
+    // RIP-relative address = instruction address + instruction length.
+    // The disp32 is at dispOffset + 4 inside the pattern (e.g. 48 8B 05 disp32).
     const uintptr_t nextInstr = instructionAddr + static_cast<uintptr_t>(dispOffset) + 4;
     return static_cast<uintptr_t>(static_cast<int64_t>(nextInstr) + static_cast<int64_t>(disp));
 }

@@ -6,16 +6,15 @@
 #include "aim_math.hpp"
 
 // -----------------------------------------------------------------------------
-//  Overlay — نافذة شفافة click-through تعرض دائرة الـ FOV وخط نحو الهدف.
+//  Overlay - transparent click-through window that draws the FOV circle on top.
 //
-//  التقنية: Win32 Layered Window + GDI (بدون أي مكتبات خارجية).
-//  WS_EX_LAYERED + LWA_COLORKEY(أسود) = الشفافية.
-//  WS_EX_TRANSPARENT = النقرات تمرّ للعبة.
-//  WS_EX_TOOLWINDOW  = لا تظهر في Alt-Tab.
+//  Technique: Win32 Layered Window + GDI (no extra drawing libraries).
+//  WS_EX_LAYERED + LWA_COLORKEY (black) = transparent background.
+//  WS_EX_TRANSPARENT = mouse clicks pass through the game.
+//  WS_EX_TOOLWINDOW  = hidden from Alt-Tab.
 //
-//  ملاحظة: هذه نافذة منفصلة فوق اللعبة — أي overlay خارجي بهذه الطريقة
-//  قابل للملاحظة نظرياً من قِبل أي نظام مراقبة نوافذ. يمكن تعطيله كلياً
-//  عبر overlay = 0 في config.ini أو -DOW2_ENABLE_OVERLAY=OFF.
+//  Note: the overlay is always on top of the game - disable it if needed
+//  (overlay = 0 in config.ini or -DOW2_ENABLE_OVERLAY=OFF).
 // -----------------------------------------------------------------------------
 struct OverlayFrame {
     bool  enabled     = false;

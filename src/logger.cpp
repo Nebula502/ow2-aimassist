@@ -27,10 +27,10 @@ void writeLine(const char* tag, const char* fmt, va_list args) {
              st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, tag, msg);
 
     std::lock_guard<std::mutex> lk(g_mtx);
-    // ملاحظة: OutputDebugStringA اتشال من هنا — لو في أي أداة/ديبَجر على الجهاز ماسك
-    // DBWinMutex (قفل على مستوى النظام) فالنداء ممكن يعلّق الخيط وهو ماسك g_mtx،
-    // وبعدها خيط التصويب يعلّق على نفس القفل → البرنامج كله "Not Responding".
-    // الكتابة على stdout فقط إذا كان الكونسول ظاهراً (في وضع GUI الكونسول مفصول بـ FreeConsole).
+    // NOTE: OutputDebugStringA was removed on purpose - it caused a hang:
+    // it waits on DBWinMutex (a system-wide lock) while log_ holds g_mtx,
+    // so the aim thread and the GUI thread deadlocked -> "Not Responding".
+    // The log file + stdout (when a console exists) are enough; do not re-add it.
     {
         HWND cw = GetConsoleWindow();
         if (cw != nullptr && IsWindowVisible(cw)) {
@@ -50,7 +50,7 @@ namespace log_ {
 void init(const char* path, bool verbose) {
     g_verbose = verbose;
     if (path && *path) {
-        // تدوير اللوج لو كبر (> 4 MB) عشان ما يكبر بلا حدود
+        // Rotate the log when it gets big (> 4 MB): move to .old and start fresh
         WIN32_FILE_ATTRIBUTE_DATA fad{};
         if (GetFileAttributesExA(path, GetFileExInfoStandard, &fad)) {
             const ULONGLONG sz = (static_cast<ULONGLONG>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;

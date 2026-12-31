@@ -14,7 +14,7 @@ bool SendInputBackend::moveRelative(int dx, int dy) {
     in.type           = INPUT_MOUSE;
     in.mi.dx          = dx;
     in.mi.dy          = dy;
-    in.mi.dwFlags     = MOUSEEVENTF_MOVE; // نسبي
+    in.mi.dwFlags     = MOUSEEVENTF_MOVE; // relative move
     in.mi.time        = 0;
     in.mi.dwExtraInfo = 0;
 
@@ -71,7 +71,7 @@ bool ArduinoBackend::moveRelative(int dx, int dy) {
     if (!handle_) return false;
     if (dx == 0 && dy == 0) return true;
 
-    // البروتوكول: "M <dx> <dy>\n" — يجب أن يطبّق الـ sketch نفس الصيغة.
+    // Protocol: "M <dx> <dy>\n" - same as the sketch in the README.
     char buf[64];
     const int len = snprintf(buf, sizeof(buf), "M %d %d\n", dx, dy);
     if (len <= 0) return false;

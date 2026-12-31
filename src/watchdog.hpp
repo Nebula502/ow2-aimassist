@@ -2,8 +2,8 @@
 #include "runtime.hpp"
 
 // =============================================================================
-//  watchdog — خيط مراقبة صغير يكتشف تجمّد خيط الواجهة أو خيط التصويب
-//             ويطبع Stack Trace (بأسماء الدوال) في watchdog.log
-//             (يكتب بملف مستقل بدون قفل اللوج العادي حتى لا يتأثر بالتجمّد).
+//  watchdog - detects a stalled GUI / aim thread and writes a Stack Trace
+//             (when available) to watchdog.log
+//             (helps diagnose where the process froze after a hang).
 // =============================================================================
 void watchdogMain(Runtime* rt);

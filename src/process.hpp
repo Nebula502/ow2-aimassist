@@ -9,9 +9,9 @@
 #include <string>
 
 // -----------------------------------------------------------------------------
-//  Process — مقبض قراءة فقط على عملية اللعبة (External, read-only).
-//  نستخدم PROCESS_VM_READ | PROCESS_QUERY_INFORMATION فقط، بدون
-//  PROCESS_VM_WRITE / VM_OPERATION، حتى لا نملك أي قدرة على الكتابة أصلاً.
+//  Process - handle to the game process (external, read-only).
+//  Opens with PROCESS_VM_READ | PROCESS_QUERY_INFORMATION only; no
+//  PROCESS_VM_WRITE / VM_OPERATION, so this handle cannot write to the game.
 // -----------------------------------------------------------------------------
 class Process {
 public:

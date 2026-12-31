@@ -84,7 +84,7 @@ bool Config::load(const std::string& path) {
 }
 
 void Config::clampValues() {
-    // قيود سلامة القيم
+    // safety value limits
     fovDegrees     = std::clamp(fovDegrees, 0.1f, 60.f);
     gameFovDegrees = std::clamp(gameFovDegrees, 10.f, 150.f);
     smoothFactor   = std::clamp(smoothFactor, 0.01f, 1.f);
@@ -92,7 +92,7 @@ void Config::clampValues() {
     jitterSigma    = std::clamp(jitterSigma, 0.f, 20.f);
     aimNoiseDeg    = std::clamp(aimNoiseDeg, 0.f, 10.f);
     pollHz         = std::clamp(pollHz, 10, 2000);
-    angleScale     = std::clamp(angleScale, 0.05f, 100.f);   // angle mode: عدّادات ماوس لكل درجة
+    angleScale     = std::clamp(angleScale, 0.05f, 100.f);   // angle mode: mouse counts per degree
 
     if (delayMaxMs < delayMinMs) std::swap(delayMinMs, delayMaxMs);
     if (delayMinMs < 0) delayMinMs = 0;

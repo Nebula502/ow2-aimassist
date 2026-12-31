@@ -3,25 +3,25 @@
 #include <random>
 
 // -----------------------------------------------------------------------------
-//  Humanizer — يتولى إضافة العشوائية والتنعيم لحركة الماوس حتى تبدو بشرية.
-//  كل الدوال thread-safe? لا — تُستخدم من حلقة واحدة فقط (main thread).
+//  Humanizer - adds randomness and smoothing to the mouse movement so it looks human.
+//  Thread-safety: NOT thread-safe - used from one loop only (the aim thread).
 // -----------------------------------------------------------------------------
 class Humanizer {
 public:
     explicit Humanizer(uint32_t seed);
 
-    float uniform(float lo, float hi);          // عدد عشوائي [lo, hi)
-    int   uniformInt(int lo, int hi);           // عدد صحيح [lo, hi]
+    float uniform(float lo, float hi);          // random float in [lo, hi)
+    int   uniformInt(int lo, int hi);           // random int in [lo, hi]
 
-    // انحراف غاوسي (jitter) بالبكسل، مقطوع عند ±3*sigma
+    // Gaussian jitter in pixels, clamped to +/-3*sigma
     int   jitterPixels(float sigma);
 
-    // نسبة الخطأ المتبقي التي تُصحَّح في هذا الإطار.
-    // baseFraction هو smooth_factor من الإعدادات (0.05 = ناعم جداً جداً).
-    // النتيجة = baseFraction * random(0.75, 1.25)  مقيدة بـ [0.01, 0.95]
+    // Fraction of the remaining error corrected this frame.
+    // baseFraction is smooth_factor from the settings (0.05 = very very smooth).
+    // Result = baseFraction * random(0.75, 1.25) clamped to [0.01, 0.95]
     float stepFraction(float baseFraction);
 
-    // ضجيج زاوي صغير (درجات) يُضاف للهدف النهائي — 0 = معطل
+    // Small angle noise (degrees) added to the final target - 0 = disabled
     float angleNoise(float sigmaDeg);
 
 private:

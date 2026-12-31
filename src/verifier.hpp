@@ -1,11 +1,11 @@
 #pragma once
 #include <string>
 
-// أداة تحقق/تحديث الأوفستات (CLI فقط، بدون GUI).
-// ترجع -1 إذا لم يوجد أمر CLI في سطر الأوامر (يكمل البرنامج وضعه العادي).
-// وإلا ترجع كود الخروج (0 = نجاح، غير صفر = يوجد FAIL).
+// Runs the offsets CLI commands (CLI mode - also used by the GUI).
+// Returns -1 if no CLI command was given (the caller may then start the GUI).
+// Otherwise returns the exit code (0 = success; any non-zero = FAIL).
 int runOffsetsCli(int argc, wchar_t** argv);
 
-// التقاط المخرجات (تستخدمه واجهة ow2_offsets GUI): كل vout يُجمع في مخزن مؤقت.
+// Output capture (used by the ow2_offsets GUI): buffers everything written to cout.
 void verifierBeginCapture();
 std::string verifierEndCapture();

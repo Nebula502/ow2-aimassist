@@ -3,11 +3,11 @@
 #include <string>
 
 // =============================================================================
-//  heroes.hpp — جدول أرقام الشخصيات (hero_id) → الأسماء
-//  المصدر: جدول hero_id المنشور في وثائق Hypnotic (docs.hypnotic.gg/overwatch/data-types)
-//          + أسماء بوتات الرينج. الرقم يُقرأ من كومبوننت الهيرو (0x82، احتياطي 0x53)
-//          عند +0xD0 (u32 & 0xFFFF).
-//  ملاحظة: أي رقم غير موجود بالجدول يُعرض "Hero 0xXXXX".
+//  heroes.hpp - hero_id table -> names
+//  Source: hero_id table published in Hypnotic docs (docs.hypnotic.gg/overwatch/data-types)
+//          + range bot names. The id is read from the Hero component (0x82, fallback 0x53)
+//          at +0xD0 (u32 & 0xFFFF).
+//  Note: an id missing from the table is shown as "Hero 0xXXXX".
 // =============================================================================
 namespace heroes {
 
@@ -16,13 +16,13 @@ struct Info {
     const char* name;
 };
 
-// القائمة كاملة (مرتّبة حسب الرقم) — تُستخدم لعرض قائمة البروفايلات في الواجهة.
+// The full list (sorted by id) - used to fill the profile list in the UI.
 const Info* all(int& count);
 
-// اسم الشخصية لرقم معيّن، أو "Hero 0xXXXX" إذا غير معروف.
+// Name of the hero for a given id, or "Hero 0xXXXX" if unknown.
 std::string nameOf(uint32_t id);
 
-// رقم الشخصية من الاسم (غير حساس لحالة الأحرف) — للبحث في الواجهة، يرجع 0 إذا غير موجود.
+// Hero id from a name (case-insensitive) - for the UI search; returns 0 if not found.
 uint32_t idOf(const std::string& name);
 
 } // namespace heroes

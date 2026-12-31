@@ -1,7 +1,7 @@
-﻿// =============================================================================
-//  aim_loop.cpp — حلقة التصويب: Overwatch 2 build 2.26.0.1.156318
-//  المسار: ENTITY_LIST → كيانات → فك تشفير الكومبوننتس (Health/Team/Link/Transform)
-//           + ViewMatrix مشفّرة → اختيار هدف → تصويب مُعشّى (SendInput)
+// =============================================================================
+//  aim_loop.cpp - aim loop: Overwatch 2 build 2.26.0.1.156318
+//  Path: ENTITY_LIST -> entities -> decrypt components (Health/Team/Link/Transform)
+//        + encrypted ViewMatrix -> target pick -> aim (SendInput)
 // =============================================================================
 
 #include "aim_loop.hpp"
@@ -56,7 +56,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
     log_::info("attached pid=%lu base=0x%llX", static_cast<unsigned long>(proc.pid()),
                static_cast<unsigned long long>(base));
 
-    // مفاتيح فك تشفير الكومبوننت
+    // component decryption keys
     CompKeys keys;
     readCompKeys(proc, base, keys);
     if (!keys.key) { rt.setMessage("component key read failed"); rt.stop.store(true); return 2; }
@@ -105,7 +105,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
         }
         reloadPrev = rk;
 
-        // زر إظهار/إخفاء دائرة الـ FOV (افتراضي F6) — يشتغل حتى لو التصويب مطفي
+        // show/hide the FOV circle key (default F6) - works even when aim is OFF
         const bool ovk = keyDown(cfg.overlayKey);
         if (ovk && !overlayPrev) {
             const bool nowVis = !rt.overlayVisible.load();
@@ -125,7 +125,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
             continue;
         }
 
-        // ---- قراءة الإطار (نفس الدالة المشتركة مع verifier) ----
+        // ---- frame read (same shared function as verifier) ----
         FrameData fr;
         if (!readFrameOnce(proc, base, keys, fr, screenW, screenH) || !fr.viewOk) {
             ++frameCount; std::this_thread::sleep_for(milliseconds(4)); continue;
@@ -140,7 +140,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
         const std::vector<Ent>& ents = fr.ents;
         std::vector<Ent>& entsMut = fr.ents;
 
-        // ---- تثبيت الشخصية + تطبيق بروفايلها (انحذف بالخطأ أثناء refactor: لازم يرجع) ----
+        // ---- hero lock + apply its profile (must stay: the block was removed by a refactor before) ----
         {
             static uint32_t candHero = 0;
             static steady_clock::time_point candSince{};
@@ -159,11 +159,11 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
             std::tan(cfg.fovDegrees * math::kDeg2Rad) /
             std::tan(cfg.gameFovDegrees * 0.5f * math::kDeg2Rad);
 
-        // ---- فحص الرؤية (الهدف خلف جدار؟) — عبر GetPixel على نقطة منتصف الجسم على الشاشة ----
-        //  * يعمل فقط حين تكون اللعبة في المقدمة (fullscreen): الصورة تغطي الشاشة كاملة.
-        //  * نقطة الفحص = rayProbe (منتصف ارتفاع الرأس). إن كانت بلون مسطّح (جدار/أرض)
-        //    نعتبرها محجوبة ونستبعد الهدف (visibility = 1).
-        //  * إن لم تكن اللعبة في المقدمة أو فشلت القراءة → نعتبر الجميع ظاهرين (سلوك آمن).
+        // ---- wall check (is the target behind a wall?) - via GetPixel on the body-mid screen point ----
+        //  * only runs when the game is in the foreground (fullscreen): the image covers the whole screen.
+        //  * probe point = rayProbe (half the head height). If it is a flat color (wall/ground)
+        //    we mark it occluded and skip the target (visibility = 1).
+        //  * if the game is not in front or the read fails -> everyone counts as visible (safe fallback).
         if (cfg.visibility != 0) {
             bool fgOk = false;
             HWND fg = GetForegroundWindow();
@@ -184,10 +184,10 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
                     const int px = static_cast<int>(std::lround(e.screenRay.x));
                     const int py = static_cast<int>(std::lround(e.screenRay.y));
                     if (px < 5 || py < 1 || px >= screenW - 5 || py >= screenH - 1) continue;
-                    // 3 نقاط أفقية (يسار/وسط/يمين): الهدف الحقيقي يكوّن حافة (تباين) مع ما حوله.
-                    //  ملاحظة قياس (سجل 16:09): سمك جسم الهدف على الشاشة ~14px (dH=14.85m → 7px عمودياً)،
-                    //  فالمسافة 4px بين النقطتين تقع داخل الجسم وتُعطي "مسطّح" خطأً — لذا نفحص أيضاً
-                    //  عمودياً (±10px) ولا نعتبر الجسم محجوباً إلا إذا كان مسطّحاً في الاتجاهين معاً.
+                    // 3 horizontal samples (left/center/right): a real target forms an edge (contrast) with its surroundings.
+                    //  Measured note: a target at dH=14.85m is ~14px wide (7px tall) on screen, so a 4px
+                    //  horizontal gap sits inside the body and gives a false "flat" - therefore also sample
+                    //  vertically (+-10px) and only mark occluded when BOTH directions are flat.
                     const COLORREF c0 = GetPixel(sdc, px - 4, py);
                     const COLORREF c1 = GetPixel(sdc, px,     py);
                     const COLORREF c2 = GetPixel(sdc, px + 4, py);
@@ -203,7 +203,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
                         std::abs(static_cast<int>(GetGValue(v0)) - static_cast<int>(GetGValue(v1))) +
                         std::abs(static_cast<int>(GetBValue(v0)) - static_cast<int>(GetBValue(v1)));
                     const int lum = static_cast<int>(GetRValue(c1)) + GetGValue(c1) + GetBValue(c1);
-                    // جدار/أرض: مسطّح أفقياً وعمودياً (كلاهما < 9) وبسطوع غير السماء → يُعتبر محجوباً
+                    // wall/ground: flat horizontally and vertically (both < 9) and not sky brightness -> occluded
                     const bool flatH   = (dsumH < 9);
                     const bool flatV   = (dsumV < 9);
                     const bool notSky  = (lum > 60 && lum < 520);
@@ -226,7 +226,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
                 if (e.team != 0 && local->team != 0 && e.team == local->team) continue;
                 if (!e.screenValid) continue;
                 if (e.dist <= 0.f || e.dist > cfg.maxAimDistance) continue;
-                if (cfg.visibility != 0 && e.occluded) continue;   // خلف جدار → تجاهل
+                if (cfg.visibility != 0 && e.occluded) continue;   // behind a wall -> ignore
 
                 const float d2 = math::dist2(e.screen, center);
                 if (d2 > fovRadiusPx) continue;
@@ -248,7 +248,7 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
             const float frac = humanizer.stepFraction(cfg.smoothFactor);
             float mvx = 0.f, mvy = 0.f;
             if (cfg.angleMode) {
-                // Angle mode: نحوّل فرق البكسل إلى زاوية (درجات) عبر البعد البؤري ثم عدّادات ماوس
+                // Angle mode: convert the pixel delta to an angle (degrees) via the focal length, then to mouse counts
                 const float focal = (fr.focalPx > 1.f)
                                         ? fr.focalPx
                                         : (screenH * 0.5f) / std::tan(cfg.gameFovDegrees * 0.5f * math::kDeg2Rad);

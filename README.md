@@ -1,161 +1,161 @@
 # Project OW AIM ASSIST
 
-> **External · Read-only · C++17 (x64 Windows)** — أداة تصويب مساعدة (Aim Assist) لِـ Overwatch 2.
-> تقرأ ذاكرة اللعبة عبر `ReadProcessMemory` فقط: **بدون حقن DLL، بدون درايفر كيرنل، بدون كتابة** على اللعبة.
+> **External · Read-only · C++17 (x64 Windows)** — an aim assist tool for Overwatch 2.
+> Reads game memory via `ReadProcessMemory` only: **no DLL injection, no kernel driver, no writes** to the game.
 
 ![UI — AKALI](docs/screenshots/ui_akali_wallcheck.png)
 
 ---
 
-## ⚠️ تنويه
-- هذا المشروع مُعدّ **للتعلم والبحث** في هندسة الذاكرة والواجهات.
-- استخدام أدوات مساعدة في Overwatch 2 قد يخالف **شروط الاستخدام (ToS)** وقد يؤدي إلى حظر الحساب — أنت المسؤول عن استخدامك.
-- الأوفستات في `src/offsets.hpp` صالحة **للبناء 2.26.0.1.156318 فقط**؛ أي باتش جديد يكسرها (استخدم أداة `ow2_offsets` بعد كل باتش).
+## ⚠️ Notice
+- This project is made **for learning and research** in memory engineering and UI.
+- Using assist tools in Overwatch 2 may violate the **Terms of Service (ToS)** and may lead to account bans — you are responsible for your own use.
+- The offsets in `src/offsets.hpp` are valid **for build 2.26.0.1.156318 only**; any new patch breaks them (run the `ow2_offsets` tool after every patch).
 
 ---
 
-## ✨ الميزات
+## ✨ Features
 
-| الميزة | تفصيل |
+| Feature | Detail |
 |---|---|
-| **قراءة خارجية فقط** | `PROCESS_VM_READ` + `ReadProcessMemory` — لا `WriteProcessMemory` ولا `CreateRemoteThread` |
-| **أوفستات حقيقية** | statics + component IDs + crypto constants للبناء 2.26.0.1.156318 |
-| **AUTO UPDATE** | أداة `ow2_offsets --find-offsets` تفحص 6 تواقيع وتحافظ على أوفستات الـ statics |
-| **Verifier** | `ow2_offsets --verify` — 17 فحص (OK / SUSPECT / FAIL) + تقرير `offsets_report.txt` |
-| **GUI مخصّص** | واجهة GDI+ كاملة (بدون مكتبات واجهة): ثيمان **JINX** و **AKALI**، دعم DPI، حواف مشطوفة/زخارف |
-| **بروفايل لكل شخصية** | 66+ هيرو في `heroes.cpp` — ضبط منفصل لكل شخصية في `profiles.ini` + تتبّع تلقائي للهيرو داخل اللعبة |
-| **Wall check** | فحص رؤية (GetPixel) لتجاهل الأهداف خلف الجدران — مفتاح في الواجهة + `visibility` في config |
-| **Angle mode** | تصويب بوضع الزاوية: `atan2(Δpx, focal) × angle_scale` بدل بكسل×معامل |
-| **تنعيم بشري** | smoothFactor + jitter غاوسي + ضجيج زاوي + مهل عشوائية + سقف `max_step_pixels` |
-| **Overlay دائرة FOV** | نافذة شفافة click-through (GDI) — اختيارية (F6) |
-| **أمان كان خيط** | watchdog يكتب stacks لأي خيط متجمّد + لوج مُدوَّر |
+| **External read-only** | `PROCESS_VM_READ` + `ReadProcessMemory` — no `WriteProcessMemory`, no `CreateRemoteThread` |
+| **Real offsets** | statics + component IDs + crypto constants for build 2.26.0.1.156318 |
+| **AUTO UPDATE** | `ow2_offsets --find-offsets` scans 6 signatures and keeps the statics up to date |
+| **Verifier** | `ow2_offsets --verify` — 17 checks (OK / SUSPECT / FAIL) + `offsets_report.txt` |
+| **Custom GUI** | fully custom GDI+ interface (no UI libraries): **JINX** and **AKALI** themes, DPI support, chamfered corners/decorations |
+| **Per-hero profiles** | 66+ heroes in `heroes.cpp` — separate tuning per hero in `profiles.ini` + automatic hero tracking in game |
+| **Wall check** | visibility check (GetPixel) to ignore targets behind walls — toggle in the GUI + `visibility` in config |
+| **Angle mode** | angle-based aiming: `atan2(Δpx, focal) × angle_scale` instead of pixels × factor |
+| **Humanized smoothing** | smoothFactor + gaussian jitter + angle noise + random delays + `max_step_pixels` cap |
+| **FOV circle overlay** | transparent click-through window (GDI) — optional (F6) |
+| **Deadlock watchdog** | watchdog dumps thread stacks for any stalled thread + rotated log |
 
 ---
 
-## 🖥️ الواجهة
-- `docs/screenshots/` — لقطات الثيمين (JINX / AKALI).
-- التفاصيل الكاملة لنظام التصميم: [`UI_GUIDE_AR.md`](UI_GUIDE_AR.md)
-- ملاحظات Wall check / Angle mode: [`WALL_CHECK_NOTES_AR.md`](WALL_CHECK_NOTES_AR.md)
+## 🖥️ UI
+- `docs/screenshots/` — screenshots of both themes (JINX / AKALI).
+- Full design system details: [`UI_GUIDE_AR.md`](UI_GUIDE_AR.md)
+- Wall check / Angle mode notes: [`WALL_CHECK_NOTES_AR.md`](WALL_CHECK_NOTES_AR.md)
 
 ---
 
-## 📁 الملفات
+## 📁 Files
 
 ```
 ow2-aimassist/
 ├── CMakeLists.txt
-├── config.example.ini        # إعدادات نموذجية (انسخها إلى config.ini)
+├── config.example.ini        # sample config (copy it to config.ini)
 ├── README.md
 ├── LICENSE
-├── UI_GUIDE_AR.md            # دليل الواجهة ونظام التصميم
-├── UPDATE_GUIDE_AR.md        # ماذا تفعل بعد تحديث اللعبة
-├── SELF_UPDATE_GUIDE_AR.md   # كيف تُحدّث الأوفستات بنفسك
-├── WALL_CHECK_NOTES_AR.md    # ملاحظات فحص الجدران و Angle mode
-├── release/                  # ملفات جاهزة للتشغيل (exe + signatures + update.bat)
+├── UI_GUIDE_AR.md            # UI design system guide
+├── UPDATE_GUIDE_AR.md        # what to do after a game update
+├── SELF_UPDATE_GUIDE_AR.md   # how to update the offsets yourself
+├── WALL_CHECK_NOTES_AR.md    # wall check & angle mode notes
+├── release/                  # ready-to-run files (exe + signatures + update.bat)
 ├── docs/screenshots/
 └── src/
-    ├── main.cpp              # نقطة الدخول + توجيه الأوامر
-    ├── aim_loop.cpp/.hpp     # حلقة التصويب (اختيار هدف · wall check · angle/pixel · تنعيم)
-    ├── frame.cpp/.hpp        # قراءة الإطار (view matrix · entities · local · heroId)
-    ├── offsets.hpp           # كل الأوفستات + ثوابت فك التشفير (2.26.0.1.156318)
+    ├── main.cpp              # entry point + command routing
+    ├── aim_loop.cpp/.hpp     # aim loop (target pick · wall check · angle/pixel · smoothing)
+    ├── frame.cpp/.hpp        # frame read (view matrix · entities · local · heroId)
+    ├── offsets.hpp           # all offsets + decryption constants (2.26.0.1.156318)
     ├── offset_tool.cpp/.hpp  # pattern scanner
-    ├── verifier.cpp/.hpp     # جدول 17 فحص
-    ├── verifier_gui.cpp/.hpp # واجهة ow2_offsets
-    ├── offsets_cli_main.cpp  # CLI + GUI لأداة الأوفستات
-    ├── gui.cpp/.hpp          # واجهة التحكم (GDI+ · JINX/AKALI)
-    ├── overlay.cpp/.hpp      # دائرة FOV
-    ├── input.cpp/.hpp        # SendInput (+ Arduino HID اختياري)
+    ├── verifier.cpp/.hpp     # 17-check table
+    ├── verifier_gui.cpp/.hpp # ow2_offsets GUI
+    ├── offsets_cli_main.cpp  # offsets tool CLI + GUI
+    ├── gui.cpp/.hpp          # control window (GDI+ · JINX/AKALI)
+    ├── overlay.cpp/.hpp      # FOV circle
+    ├── input.cpp/.hpp        # SendInput (+ optional Arduino HID)
     ├── aim_math.cpp/.hpp · humanizer.cpp/.hpp
     ├── config.cpp/.hpp · profiles.cpp/.hpp · runtime.hpp
-    ├── heroes.cpp/.hpp       # جدول hero_id → الاسم
+    ├── heroes.cpp/.hpp       # hero_id → name table
     ├── process.cpp/.hpp · pattern_scan.cpp/.hpp
     ├── logger.cpp/.hpp · watchdog.cpp/.hpp
-    └── peek.cpp              # أداة مساعدة (عرض ذاكرة حول عنوان)
+    └── peek.cpp              # helper tool (dump memory around an address)
 ```
 
 ---
 
-## 🔨 البناء
+## 🔨 Build
 
-المتطلبات: **Visual Studio 2022/2026 (MSVC x64)** + **CMake ≥ 3.20** + Windows SDK.
+Requirements: **Visual Studio 2022/2026 (MSVC x64)** + **CMake ≥ 3.20** + Windows SDK.
 
 ```bat
 cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 ```
-الناتج: `build\Release\ow2_aimassist.exe` · `ow2_offsets.exe` · `ow2_peek.exe`
+Output: `build\Release\ow2_aimassist.exe` · `ow2_offsets.exe` · `ow2_peek.exe`
 
-> ⚠️ لتبني `ow2_aimassist` بعد تعديل الواجهة استخدم `--clean-first` عند وجود تغييرات في `gui.hpp` (أو احذف `build\ow2_aimassist.dir\Release\*.obj`). و`--clean-first` للثاني يمسح الأول — ابنِ الهدفين معاً: `cmake --build build --config Release`.
+> ⚠️ To rebuild `ow2_aimassist` after changing the UI, use `--clean-first` when `gui.hpp` changed (or delete `build\ow2_aimassist.dir\Release\*.obj`). Note that `--clean-first` on the second target wipes the first — build both targets together: `cmake --build build --config Release`.
 
 ---
 
-## ▶️ التشغيل
+## ▶️ Run
 
-**شغّل كمسؤول (Administrator)** — بدونه لا تعمل المفاتيح ولا `SendInput` بينما اللعبة في المقدمة.
+**Run as Administrator** — otherwise hotkeys and `SendInput` are blocked while the game is in the foreground.
 
 ```
-ow2_aimassist.exe                 :: واجهة التحكم + حلقة التصويب
-ow2_aimassist.exe --nogui         :: بدون واجهة
-ow2_aimassist.exe --debug         :: طباعة القيم المقروءة
+ow2_aimassist.exe                 :: control window + aim loop
+ow2_aimassist.exe --nogui         :: no window
+ow2_aimassist.exe --debug         :: print the values being read
 ow2_aimassist.exe --config my.ini
-ow2_aimassist.exe --verify        :: 17 فحص للأوفستات (exit≠0 عند أي FAIL)
-ow2_aimassist.exe --find-offsets  :: AUTO UPDATE للـ statics
-ow2_aimassist.exe --dump-heroes   :: طباعة جدول الشخصيات
+ow2_aimassist.exe --verify        :: 17 offset checks (exit != 0 on any FAIL)
+ow2_aimassist.exe --find-offsets  :: AUTO UPDATE for the statics
+ow2_aimassist.exe --dump-heroes   :: print the hero table
 ow2_aimassist.exe --snapshot before / --diff before
-ow2_offsets.exe                   :: واجهة أداة الأوفستات
+ow2_offsets.exe                   :: offsets tool window
 ```
 
-### المفاتيح الافتراضية
-| المفتاح | الوظيفة |
+### Default hotkeys
+| Key | Action |
 |---|---|
-| `X2` (زر الماوس الجانبي) | Hold = تصويب (`aim_key = 6`) |
-| `F6` | إظهار/إخفاء دائرة الـ FOV |
-| `F7` | خروج فوري |
-| `F8` | تشغيل/إيقاف التصويب |
-| `F9` | إعادة تحميل الإعدادات |
-| `INSERT` | إظهار/إخفاء نافذة الواجهة |
+| `X2` (side mouse button) | Hold = aim (`aim_key = 6`) |
+| `F6` | show/hide the FOV circle |
+| `F7` | immediate exit |
+| `F8` | enable/disable aim |
+| `F9` | reload settings |
+| `INSERT` | show/hide the GUI window |
 
-### إعدادات مهمة في `config.ini`
-| المفتاح | المعنى | الافتراضي |
+### Important `config.ini` keys
+| Key | Meaning | Default |
 |---|---|---|
-| `fov_degrees` | نصف قطر FOV حول مركز الشاشة (درجات) | 2.0 |
-| `smooth_factor` | نسبة التصحيح لكل إطار (أقل = أنعم) | 0.07 |
-| `max_step_pixels` | أقصى حركة بالبكسل لكل إطار | 4.0 |
-| `jitter_sigma` | اهتزاز غاوسي (بكسل) | 0.7 |
-| `pixel_to_mouse_scale` | بكسل شاشة → عدّات ماوس (Pixel mode) | 0.35 |
-| `angle_mode` | 0 = بكسل · 1 = زاوية | 0 |
-| `angle_scale` | عدّات ماوس لكل درجة (Angle mode) | 5.0 |
-| `visibility` | فحص الجدران (GetPixel) — 1 مفعل · 0 إيقاف | 1 |
-| `poll_hz` | تردد الحلقة | 200 |
-| `overlay` | دائرة الـ FOV | 1 |
-| `gui_style` | الثيم: 0 = JINX · 1 = AKALI | 0 |
+| `fov_degrees` | FOV half-angle around the screen center (degrees) | 2.0 |
+| `smooth_factor` | correction fraction per frame (lower = smoother) | 0.07 |
+| `max_step_pixels` | max movement in pixels per frame | 4.0 |
+| `jitter_sigma` | gaussian jitter (pixels) | 0.7 |
+| `pixel_to_mouse_scale` | screen px → mouse counts (Pixel mode) | 0.35 |
+| `angle_mode` | 0 = pixel · 1 = angle | 0 |
+| `angle_scale` | mouse counts per degree (Angle mode) | 5.0 |
+| `visibility` | wall check (GetPixel) — 1 on · 0 off | 1 |
+| `poll_hz` | loop rate | 200 |
+| `overlay` | FOV circle | 1 |
+| `gui_style` | theme: 0 = JINX · 1 = AKALI | 0 |
 
 ---
 
-## 🗂️ بعد كل باتش للعبة
-1. شغّل `ow2_offsets.exe` (أو `ow2_aimassist.exe --verify`) داخل ماتش.
-2. إن ظهر FAIL → `ow2_offsets --find-offsets` (AUTO UPDATE يعيد كتابة الـ statics في `offsets.hpp` مع نسخة `.bak`).
-3. الباقي (component IDs / crypto constants) يحتاج قيماً جديدة من صفحة تتبّع اللعبة — راجع [`SELF_UPDATE_GUIDE_AR.md`](SELF_UPDATE_GUIDE_AR.md).
-4. دليل مختصر: [`UPDATE_GUIDE_AR.md`](UPDATE_GUIDE_AR.md).
+## 🗂️ After every game patch
+1. Run `ow2_offsets.exe` (or `ow2_aimassist.exe --verify`) while in a match.
+2. If a FAIL appears → `ow2_offsets --find-offsets` (AUTO UPDATE rewrites the statics in `offsets.hpp` with a `.bak` copy).
+3. The rest (component IDs / crypto constants) needs fresh values from the game tracking thread — see [`SELF_UPDATE_GUIDE_AR.md`](SELF_UPDATE_GUIDE_AR.md).
+4. Short guide: [`UPDATE_GUIDE_AR.md`](UPDATE_GUIDE_AR.md).
 
 ---
 
-## 🛡️ تقليل البصمة (ما هو مطبّق فعلياً)
-- External فقط · handle قراءة فقط · لا injection ولا driver
-- إدخال `SendInput` نسبي بخطوات صغيرة + jitter + توقيت متغير
-- FOV صغير افتراضياً · بلا snap (تصحيح تدريجي)
+## 🛡️ Detection mitigation (actually implemented)
+- External only · read-only handle · no injection and no driver
+- Relative `SendInput` in small steps + jitter + variable timing
+- Small FOV by default · no snap (gradual correction)
 - `F7` panic key
 
-**ما يبقى قابلاً للكشف تقنياً:** أي عملية تفتح `Overwatch.exe` بصلاحية قراءة، والنوافذ الإضافية فوق اللعبة (overlay)، والأنماط الإحصائية للدقة/الاستجابة.
+**What remains technically detectable:** any process that opens `Overwatch.exe` for reading, extra windows over the game (overlay), and statistical accuracy/response patterns.
 
 ---
 
-## 🤝 المساهمة
-- PRs مرحّب بها (إصلاحات، أوفستات للباتشات الجديدة، تحسينات واجهة).
-- لإضافة شخصية جديدة: سطر واحد في `src/heroes.cpp`.
-- لا تُرسل `config.ini` / `profiles.ini` خاصة بك ولا `build/` (مغطّاة في `.gitignore`).
+## 🤝 Contributing
+- PRs are welcome (fixes, new-patch offsets, UI improvements).
+- To add a new hero: one line in `src/heroes.cpp`.
+- Do not commit your personal `config.ini` / `profiles.ini` or `build/` (covered by `.gitignore`).
 
 ---
 
-## 📄 الترخيص
+## 📄 License
 [MIT](LICENSE)

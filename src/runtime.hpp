@@ -9,7 +9,7 @@
 #include "profiles.hpp"
 
 // -----------------------------------------------------------------------------
-//  Runtime — الحالة المشتركة بين خيط الواجهة (GUI) وخيط التصويب (aim loop).
+//  Runtime - shared state between the GUI thread and the aim loop thread.
 // -----------------------------------------------------------------------------
 struct Status {
     bool        attached     = false;
@@ -19,7 +19,7 @@ struct Status {
     float       targetDist   = 0.f;
     int         targetHealth = 0;
     float       fps          = 0.f;
-    std::string message; // آخر رسالة/خطأ
+    std::string message; // last message / error
 };
 
 struct Runtime {
@@ -28,18 +28,18 @@ struct Runtime {
     std::atomic<uint32_t> cfgVersion{ 0 };
 
     std::atomic<bool> aimEnabled{ true };
-    std::atomic<bool> overlayVisible{ true };  // إظهار دائرة الـ FOV (زر F6 / الشيك بوكس)
+    std::atomic<bool> overlayVisible{ true };  // show the FOV circle (F6 / toggle)
     std::atomic<bool> stop{ false };
-    std::atomic<uint32_t> heroId{ 0 };         // رقم شخصية اللاعب الحالية (0 = غير معروف/خارج ماتش)
+    std::atomic<uint32_t> heroId{ 0 };         // current player hero id (0 = unknown / in menu)
 
-    // مراقبة التجمّد (watchdog)
+    // stall watchdog
     std::atomic<uint32_t> guiTid{ 0 }, loopTid{ 0 };
     std::atomic<uint32_t> guiTick{ 0 }, loopTick{ 0 };
 
-    // ---- بروفايلات الشخصيات ----
+    // ---- per-hero profiles ----
     std::mutex   profMtx;
-    Config       baseCfg;                      // الإعداد الافتراضي (config.ini)
-    ProfileStore profiles;                     // بروفايلات الشخصيات (profiles.ini)
+    Config       baseCfg;                      // default tuning (config.ini)
+    ProfileStore profiles;                     // per-hero profiles (profiles.ini)
     std::string  profilesPath = "profiles.ini";
 
     std::mutex statusMtx;
@@ -60,7 +60,7 @@ struct Runtime {
         cfgVersion.fetch_add(1);
     }
 
-    // ---- بروفايلات الشخصيات ----
+    // ---- per-hero profiles ----
     void setBaseCfg(const Config& c) {
         std::lock_guard<std::mutex> lk(profMtx);
         baseCfg = c;
@@ -76,7 +76,7 @@ struct Runtime {
         return profiles.has(id);
     }
 
-    // ضبط البروفايل المعروض (id = 0 يعني الافتراضي)
+    // Tuning shown in the UI (id = 0 means default)
     Config snapshotProfile(uint32_t id) {
         std::lock_guard<std::mutex> lk(profMtx);
         if (id == 0) return tuningOf(baseCfg);
@@ -84,7 +84,7 @@ struct Runtime {
         return p ? *p : tuningOf(baseCfg);
     }
 
-    // تعديل بروفايل (id = 0 يعني الافتراضي) ثم إعادة حساب الإعداد الفعّال
+    // Set the tuning (id = 0 means default) and recompute the effective config
     void setProfile(uint32_t id, const Config& tune) {
         {
             std::lock_guard<std::mutex> lk(profMtx);
@@ -94,7 +94,7 @@ struct Runtime {
         refreshEffective();
     }
 
-    // الإعداد الفعّال = ضبط الافتراضي ثم (إن وُجد) ضبط الشخصية الحالية
+    // Effective config = default tuning + (if present) the current hero's tuning
     bool refreshEffective() {
         const uint32_t live = heroId.load();
         Config eff = snapshotCfg();
@@ -122,7 +122,7 @@ struct Runtime {
         return profiles.save(profilesPath);
     }
 
-    // إعادة تحميل config.ini + profiles.ini من القرص
+    // Reload config.ini + profiles.ini from disk
     bool reloadFromDisk() {
         Config c;
         if (!c.load(configPath)) return false;

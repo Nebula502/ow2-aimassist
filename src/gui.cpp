@@ -1,16 +1,16 @@
-﻿// =============================================================================
-//  gui.cpp — Project OW AIM ASSIST · واجهة تحكم مخصّصة بالكامل (GDI+) — v3.1
+// =============================================================================
+//  gui.cpp - Project OW AIM ASSIST - fully custom control window (GDI+) - v3.2
 // -----------------------------------------------------------------------------
-//  * نافذة WS_POPUP بلا إطار نظام + شريط عنوان مدمج (سحب / تصغير / إغلاق)
-//  * كل العناصر مرسومة يدوياً (كروت، أزرار، مفاتيح تبديل، منزلقات، قوائم)
-//    بحواف دائرية anti-aliased عبر GDI+ + double-buffer (بدون أي وميض).
-//  * ثيمان كاملان: JINX (أزرق كهربائي/بنفسجي/ماجنتا) · AKALI (أخضر داكن/أحمر)
-//  * نفس وظائف النسخة السابقة (بدون أي تغيير في منطق التصويب):
+//  * WS_POPUP window (no system frame) + integrated title bar (drag / minimize / close)
+//  * every element is drawn by hand (cards, buttons, switches, sliders, lists)
+//    anti-aliased rounded/chamfered shapes via GDI+ + double-buffer (no flicker).
+//  * two themes: JINX (electric cyan / violet / magenta) and AKALI (dark emerald / crimson)
+//  * same features as before (no changes to the aim logic):
 //      - AIM ON/OFF (F8) · EXIT (F7) · FOV circle (F6) · Angle mode
-//      - 6 منزلقات: FOV / Smoothing / Max step / Jitter / Mouse scale / Poll rate
-//      - TARGET PRIORITY (3 أوضاع) · PROFILE لكل شخصية + بحث + تتبّع تلقائي
-//      - Save now · Reload (F9) · Reset profile · حفظ تلقائي · INSERT إظهار/إخفاء
-//  * كل نصوص الحالة/اللوج/أسماء المفاتيح في config.ini مطابقة للنسخة السابقة.
+//      - 6 sliders: FOV / Smoothing / Max step / Jitter / Mouse scale / Poll rate
+//      - TARGET PRIORITY (3 modes) - PROFILE per hero + search + auto tracking
+//      - Save now - Reload (F9) - Reset profile - auto-save - INSERT show/hide
+//  * every status/log/message string and config.ini key name matches the previous version.
 // =============================================================================
 
 #include "gui.hpp"
@@ -29,27 +29,27 @@
 #include <string>
 #include <vector>
 
-using namespace Gdiplus;   // هذا الملف فقط — لا يتسرّب لأي وحدة أخرى
+using namespace Gdiplus;   // only in this file - never leaks to other units
 
 namespace {
 
 // ============================================================ Design tokens
-constexpr int kW       = 600;      // عرض العميل (ثابت)
-constexpr int kH       = 800;      // ارتفاع العميل (ثابت)
-constexpr int kM       = 16;       // هامش خارجي (spacing-16)
-constexpr int kTitleH  = 52;       // شريط العنوان المدمج
+constexpr int kW       = 600;      // client width (fixed)
+constexpr int kH       = 800;      // client height (fixed)
+constexpr int kM       = 16;       // outer margin (spacing-16)
+constexpr int kTitleH  = 52;       // integrated title bar height
 
-constexpr int kPopRows = 7;        // صفوف قائمة البروفايلات الظاهرة
-constexpr int kRowH    = 30;       // ارتفاع صف
-constexpr int kThumbPadL = 12;     // مقبض المنزلق: أقصى يسار (مركز المقبض = row.left + 12)
-constexpr int kThumbPadR = 13;     // أقصى يمين (مركز المقبض = row.right - 13) — نفس قيم drawTuning
+constexpr int kPopRows = 7;        // visible rows in the profile list
+constexpr int kRowH    = 30;       // row height
+constexpr int kThumbPadL = 12;     // slider thumb: left inset (thumb center = row.left + 12)
+constexpr int kThumbPadR = 13;     // right inset (thumb center = row.right - 13) - same as drawTuning
 
-// مؤشرات النظام (المشروع يُبنى بدون UNICODE، فنستخدم MAKEINTRESOURCEW صراحةً)
+// System cursors (the project is built without UNICODE, so MAKEINTRESOURCEW is used explicitly)
 const wchar_t* const kCurArrow = MAKEINTRESOURCEW(32512);   // IDC_ARROW
 const wchar_t* const kCurIBeam = MAKEINTRESOURCEW(32513);   // IDC_IBEAM
 const wchar_t* const kCurHand  = MAKEINTRESOURCEW(32649);   // IDC_HAND
 
-// DWM attributes (قيم ثابتة من winuser/dwmapi — نتجنّب الاعتماد على إصدار SDK)
+// DWM attributes (constants from winuser/dwmapi - avoids depending on a specific SDK version)
 constexpr DWORD kDwmwaDarkMode    = 20;   // DWMWA_USE_IMMERSIVE_DARK_MODE
 constexpr DWORD kDwmwaCornerPref  = 33;   // DWMWA_WINDOW_CORNER_PREFERENCE
 constexpr DWORD kDwmCornerRound   = 2;    // DWMWCP_ROUND
@@ -74,32 +74,32 @@ enum HitId : int {
     H_SAVE,
     H_RELOAD,
     H_DEFAULTS,
-    H_SL_BASE = 100,   // H_SL_BASE + فهرس المنزلق (0..5)
+    H_SL_BASE = 100,   // H_SL_BASE + slider index (0..5)
 };
 
 // ============================================================ Themes
-//  "Metal / Graffiti" look (نفس تصميم النماذج):
-//    JINX : سماوي كهربائي (#3FD8FF) → بنفسجي (#8D63FF) → ماجنتا (#FF3FA8) — فوضى أنيقة
-//    AKALI: يشم (#3BE39E) → أخضر داكن (#14A87C) + قرمزي (#E24B45) — ظل حاد
-//  كل الأسطح ألواح معدنية بحواف مشطوفة (chamfer) + إطار مزدوج + نويز خفيف.
+//  "Metal / Graffiti" look (matches the reference designs):
+//    JINX : electric cyan (#00E5FF) -> acid violet (#B04DFF) -> hot magenta (#FF007F)
+//    AKALI: neon emerald (#00FF88) -> teal (#00E5FF) + deep crimson (#B8141F)
+//  All surfaces are chamfered metal plates + double frame + subtle noise.
 struct Theme {
-    UINT bg0, bg1;                       // خلفية النافذة
-    UINT rim, rimHi, rimLo;              // الإطار المعدني (خارجي / لمعة / ظل)
-    UINT panelTop, panelBot;             // حشوة اللوح (تدرّج رأسي)
-    UINT panelHotTop, panelHotBot;       // لوح hover / مرتفع
-    UINT groove, grooveHi;               // أخدود المنزلق
+    UINT bg0, bg1;                       // window background
+    UINT rim, rimHi, rimLo;              // metal frame (outer / highlight / shadow)
+    UINT panelTop, panelBot;             // plate fill (vertical gradient)
+    UINT panelHotTop, panelHotBot;       // hover / raised plate
+    UINT groove, grooveHi;               // slider groove
     UINT text, textDim, muted;
     UINT accent, accent2, accent3;
     UINT danger, ok;
     UINT exitTop, exitBot, exitRim, exitInk;
-    bool aimFilled;                      // true = تدرّج مفعّل (JINX أفقي 3 محطات · AKALI رأسي)
+    bool aimFilled;                      // true = horizontal fill (JINX 3 stops) - AKALI vertical
     UINT aimA, aimB, aimC, aimInk, aimInkDim;
-    const wchar_t* key;                  // اسم الثيم في مفتاح التبديل
-    const wchar_t* glyph;                // كانجي (AKALI فقط — يُرسم إذا الخط متاح)
+    const wchar_t* key;                  // theme name in the theme switch
+    const wchar_t* glyph;                // kanji (AKALI only - drawn when the font exists)
 };
 
 const Theme kThemes[2] = {
-    {   // JINX — سماوي كهربائي #00E5FF · بنفسجي حمضي #B04DFF · وردي صارخ #FF007F
+    {   // JINX - electric cyan #00E5FF - acid violet #B04DFF - hot magenta #FF007F
         0x070A16, 0x0C0F22,
         0x2B3352, 0x9DB2E8, 0x06070E,
         0x141A2E, 0x0C1020,
@@ -112,7 +112,7 @@ const Theme kThemes[2] = {
         true, 0x00E5FF, 0xB04DFF, 0xFF007F, 0x061020, 0x061020,
         L"JINX", L""
     },
-    {   // AKALI — يشم نيون #00FF88 · تيل كهربائي #00E5FF · قرمزي عميق #B8141F
+    {   // AKALI - neon emerald #00FF88 - electric teal #00E5FF - deep crimson #B8141F
         0x030908, 0x061411,
         0x1F463B, 0x7AD8BC, 0x040A08,
         0x0F231D, 0x091512,
@@ -128,7 +128,7 @@ const Theme kThemes[2] = {
 };
 
 // ============================================================ Sliders
-//  نفس نطاقات النسخة السابقة حرفياً (قيم صحيحة؛ التحويل في applySlider).
+//  Same slider ranges as the previous version (integer positions; converted in applySlider).
 struct SliderDef {
     int minPos, maxPos;
     const wchar_t* name;
@@ -228,7 +228,7 @@ bool familyExists(const wchar_t* name) {
 } // namespace
 
 // =============================================================================
-//  Gui::Impl — كل الحالة والرسم والتعامل مع الأحداث
+//  Gui::Impl - all state, drawing and event handling
 // =============================================================================
 struct Gui::Impl {
     Runtime*  rt_   = nullptr;
@@ -236,37 +236,37 @@ struct Gui::Impl {
     HWND      hwnd_ = nullptr;
     ULONG_PTR gdiToken_ = 0;
 
-    // ---- مقياس DPI (خيط الواجهة فقط يكون DPI-aware؛ خيط التصويب/الـ overlay بدون تغيير)
-    float    scale_ = 1.f;               // dpi / 96  (مثال: 125% → 1.25)
-    int      winW_  = kW;                // حجم النافذة الفعلي بالبكسل الفيزيائي
+    // ---- DPI scale (GUI thread only is DPI-aware; the aim loop / overlay are untouched)
+    float    scale_ = 1.f;               // dpi / 96  (example: 125% -> 1.25)
+    int      winW_  = kW;                // actual window size in physical pixels
     int      winH_  = kH;
 
-    // ---- حالة الواجهة ----
+    // ---- UI state ----
     int      style_           = 0;       // 0 = JINX · 1 = AKALI
-    uint32_t selProfile_      = 0;       // البروفايل المعروض حالياً (0 = Default)
-    uint32_t lastHero_        = 0;       // آخر hero_id رأيناه من اللعبة
+    uint32_t selProfile_      = 0;       // profile currently shown (0 = Default)
+    uint32_t lastHero_        = 0;       // last hero_id seen from the game
     uint32_t lastCfgVersion_  = 0xFFFFFFFFu;
     bool     savePending_     = false;
     unsigned long long saveAt_ = 0;
-    std::wstring lastSig_;               // بصمة الحالة الحيّة (لإعادة الرسم عند التغيّر فقط)
+    std::wstring lastSig_;               // live status signature (redraw only on change)
 
-    // ---- قائمة البروفايلات ----
-    std::vector<uint32_t> profileIds_;   // Default + كل الشخصيات (نفس ترتيب heroes::all)
-    std::vector<uint32_t> filtered_;     // نتائج البحث الحالية
+    // ---- profile list ----
+    std::vector<uint32_t> profileIds_;   // Default + all heroes (same order as heroes::all)
+    std::vector<uint32_t> filtered_;     // current search results
     bool         popupOpen_   = false;
     int          popupScroll_ = 0;
     int          popupSel_    = -1;
     std::wstring search_;
     bool         caretOn_     = true;
 
-    // ---- تفاعل ----
+    // ---- interaction ----
     int  hover_         = H_NONE;
     int  hoverRow_      = -1;
     int  pressed_       = H_NONE;
     int  dragSlider_    = -1;
     bool trackingLeave_ = false;
 
-    // ---- مستطيلات العناصر (تُحسب مرة واحدة في layout) ----
+    // ---- element rects (computed once in layout) ----
     RECT rcClose_{}, rcMin_{}, rcStyleBox_{}, rcStyle_[2]{};
     RECT rcStatus_{}, rcProfile_{}, rcAim_{}, rcExit_{}, rcTg_[3]{};
     RECT rcTune_{}, rcSliderRow_[6]{}, rcSliderHit_[6]{};
@@ -274,16 +274,16 @@ struct Gui::Impl {
     RECT rcSave_{}, rcReload_{}, rcDefault_{};
     RECT rcPopup_{}, rcSearch_{}, rcList_{};
 
-    // ---- موارد GDI+ ----
+    // ---- GDI+ resources ----
     HDC      memDc_  = nullptr;
     HBITMAP  bmp_    = nullptr;
     HBITMAP  oldBmp_ = nullptr;
     int      bw_ = 0, bh_ = 0;
     std::map<int, std::unique_ptr<Font>> fonts_;
-    //  تُنشأ بعد GdiplusStartup (إنشاء StringFormat قبل التهيئة يُبقيها بلا محاذاة!)
+    //  Must be created after GdiplusStartup (StringFormat before init stays unaligned!)
     std::unique_ptr<StringFormat> sfL_, sfC_, sfR_, sfLE_, sfCE_, sfRE_;
-    std::unique_ptr<Font> markFont_;     // خط الكانجي (AKALI) — قد يكون nullptr
-    std::unique_ptr<Font> markFontBig_;  // نسخة أكبر لعنوان 忍影
+    std::unique_ptr<Font> markFont_;     // kanji font (AKALI) - may be nullptr
+    std::unique_ptr<Font> markFontBig_;  // larger copy for the title glyph
 
     // ------------------------------------------------------------------ lifecycle
     ~Impl() { releaseResources(); if (gdiToken_) { GdiplusShutdown(gdiToken_); gdiToken_ = 0; } }
@@ -400,7 +400,7 @@ struct Gui::Impl {
         markFontBig_.reset();
     }
 
-    // تحويل بكسل فيزيائي (إحداثيات الرسائل) → وحدة تخطيط منطقية (96 DPI)
+    // Converts a physical pixel (message coordinates) -> logical layout unit (96 DPI)
     int toLogical(int v) const {
         return static_cast<int>(std::floor(static_cast<float>(v) / scale_));
     }
@@ -451,7 +451,7 @@ struct Gui::Impl {
         const uint32_t v = rt_->cfgVersion.load();
         if (v == lastCfgVersion_) return;
         lastCfgVersion_ = v;
-        // الثيم قد يتغيّر من الخارج (Reload / تعديل config.ini)
+        // Theme may change from outside (Reload / editing config.ini)
         const int st = rt_->snapshotCfg().guiStyle == 1 ? 1 : 0;
         style_ = st;
         InvalidateRect(hwnd_, nullptr, FALSE);
@@ -806,7 +806,7 @@ struct Gui::Impl {
             return;
         }
 
-        // متابعة الشخصية الحالية تلقائياً + اختيار بروفايلها (نفس السلوك السابق)
+        // Follow the current hero automatically + select its profile (same behaviour as before)
         const uint32_t h = rt_->heroId.load();
         if (h != lastHero_) {
             lastHero_ = h;
@@ -845,7 +845,7 @@ struct Gui::Impl {
         return raw;
     }
 
-    // align: 0 = يسار · 1 = وسط · 2 = يمين   |   ell = قصّ بثلاث نقاط
+    // align: 0 = left - 1 = center - 2 = right   |   ell = ellipsis trimming
     void txt(Graphics& g, const std::wstring& s, const RECT& r, float px, bool bold,
              const Color& col, int align = 0, bool ell = false) {
         if (s.empty()) return;
@@ -865,7 +865,7 @@ struct Gui::Impl {
         if (!f) return 0.f;
         RectF out;
         g.MeasureString(s.c_str(), static_cast<INT>(s.size()), f, RectF(0.f, 0.f, 1200.f, 100.f), sfL_.get(), &out);
-        const float w = out.Width - px * 0.30f;   // GDI+ يضيف ~1/6 em حشوة لكل جهة
+        const float w = out.Width - px * 0.30f;   // GDI+ adds ~1/6 em padding per side
         return w > 0.f ? w : 0.f;
     }
 
@@ -901,7 +901,7 @@ struct Gui::Impl {
         g.FillPath(&br, &p);
     }
 
-    // هالة دائرية ناعمة (radial glow) للخلفية
+    // Soft radial glow for the background
     void blob(Graphics& g, float cx, float cy, float radius, const Color& col) {
         GraphicsPath p;
         p.AddEllipse(cx - radius, cy - radius, radius * 2.f, radius * 2.f);
@@ -917,7 +917,7 @@ struct Gui::Impl {
     // ------------------------------------------------------------------ metal / chamfer helpers
     static RECT insetR(const RECT& r, int d) { return RECT{ r.left + d, r.top + d, r.right - d, r.bottom - d }; }
 
-    // قطع الزوايا (chamfer): ثماني الأضلاع — شكل اللوح المعدني في النماذج
+    // Chamfer cut corners (octagon shape) - the metal plate look from the references
     void addChamfer(GraphicsPath& p, REAL x, REAL y, REAL w, REAL h, REAL cut) {
         if (w <= 0.f || h <= 0.f) return;
         if (cut <= 0.5f) { p.AddRectangle(RectF(x, y, w, h)); return; }
@@ -959,7 +959,7 @@ struct Gui::Impl {
         g.FillPath(&br, &p);
     }
 
-    // تدرّج أفقي بثلاث محطات (0 / 0.5 / 1) — JINX
+    // Horizontal 3-stop gradient (0 / 0.5 / 1) - JINX
     void fillCGH3(Graphics& g, const RECT& r, float cut, const Color& a, const Color& b, const Color& c) {
         if (r.right - r.left < 2 || r.bottom - r.top < 1) return;
         GraphicsPath p;
@@ -981,7 +981,7 @@ struct Gui::Impl {
         g.DrawPath(&pen, &p);
     }
 
-    // هالة خارجية (3 حدود متداخلة شفافة)
+    // Outer glow (3 nested transparent outlines)
     void glowCG(Graphics& g, const RECT& r, float cut, const Color& col, float width = 5.f) {
         for (int i = 3; i >= 1; --i) {
             const REAL w = width * static_cast<REAL>(i) / 3.f;
@@ -994,8 +994,8 @@ struct Gui::Impl {
         }
     }
 
-    // أقواس زاوية مضيئة (لمسة النيون على حواف اللوح) + مقابض زوايا صغيرة
-    //  c1: الزاوية العلوية اليسرى · c2: الزاوية السفلية اليمنى (ثاني لون = لمسة الشخصية الثانية)
+    // Glowing corner brackets (neon accent on plate edges) + small corner handles
+    //  c1: top-left corner - c2: bottom-right corner (second color = character accent)
     void trimCG(Graphics& g, const RECT& r, float cut, const Color& c1, const Color& c2, float w = 1.6f) {
         const REAL x = static_cast<REAL>(r.left) + 0.5f, y = static_cast<REAL>(r.top) + 0.5f;
         const REAL xr = static_cast<REAL>(r.right) - 0.5f, yb = static_cast<REAL>(r.bottom) - 0.5f;
@@ -1011,7 +1011,7 @@ struct Gui::Impl {
             g.DrawLine(&p, xr - cut, yb, xr - cut - 12.f, yb);
             g.DrawLine(&p, xr, yb - cut, xr, yb - cut - 8.f);
         }
-        // مقابض الزاوية (مربعات 3px) — من مراجع HUD الصناعية
+        // Corner handles (3px squares) - from industrial HUD references
         {
             SolidBrush b1(c1);
             g.FillRectangle(&b1, x + cut * 0.5f - 1.6f, y + cut * 0.5f - 1.6f, 3.2f, 3.2f);
@@ -1020,7 +1020,7 @@ struct Gui::Impl {
         }
     }
 
-    // خط فاصل بعلامات مسافة (مثل قوائم HUD التقنية)
+    // Divider line with tick marks (like technical HUD headers)
     void ruleTicks(Graphics& g, REAL x0, REAL x1, REAL y, const Color& c) {
         if (x1 <= x0 + 12.f) return;
         Pen p(c, 1.f);
@@ -1028,7 +1028,7 @@ struct Gui::Impl {
         for (REAL x = x0 + 5.f; x < x1 - 3.f; x += 14.f) g.DrawLine(&p, x, y - 2.4f, x, y + 2.4f);
     }
 
-    // شرائط تحذير مائلة (hazard stripes) — لمسة "صناعية/معدنية"
+    // Diagonal hazard stripes - industrial / metal accent
     void hazardStripes(Graphics& g, const RECT& r, const Color& c) {
         if (r.right <= r.left || r.bottom <= r.top) return;
         g.SetClip(RectF(static_cast<REAL>(r.left), static_cast<REAL>(r.top),
@@ -1042,7 +1042,7 @@ struct Gui::Impl {
         g.ResetClip();
     }
 
-    // نويز/خدوش خفيفة داخل مساحة (إحساس المعدن المُستهلَك) — deterministic (نفس النتيجة كل رسم)
+    // Subtle noise/scratches inside an area (worn metal feel) - deterministic (same every paint)
     void grunge(Graphics& g, const RECT& r, float cut, const Color& col, int density = 700) {
         const int w = r.right - r.left, h = r.bottom - r.top;
         if (w < 10 || h < 8) return;
@@ -1068,7 +1068,7 @@ struct Gui::Impl {
         g.ResetClip();
     }
 
-    // لوح معدني قياسي: ظل + إطار + حشوة متدرجة + لمعة/ظل داخلي + نويز
+    // Standard metal plate: shadow + frame + gradient fill + inner shade + noise
     void metal(Graphics& g, const Theme& T, const RECT& r, float cut, bool hot, int grungeDensity = 700) {
         RECT sh = r;
         OffsetRect(&sh, 0, 3);
@@ -1077,7 +1077,7 @@ struct Gui::Impl {
         strokeCG(g, r, cut, C(T.rimHi, hot ? 215 : 120), 1.f);
         const RECT in = insetR(r, 2);
         fillCGV(g, in, cut - 1.5f, C(hot ? T.panelHotTop : T.panelTop), C(hot ? T.panelHotBot : T.panelBot));
-        // عمق اللوح: ظل داخلي من الأعلى + لمعة رقيقة على الحافة السفلية
+        // Depth cue: inner shadow from the top + thin highlight on the bottom edge
         {
             GraphicsPath cp;
             addChamfer(cp, static_cast<REAL>(in.left), static_cast<REAL>(in.top),
@@ -1144,10 +1144,10 @@ struct Gui::Impl {
         g.SetPixelOffsetMode(PixelOffsetModeHalf);
         g.SetCompositingQuality(CompositingQualityHighSpeed);
         g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
-        // كل التخطيط بوحدات منطقية 96 DPI ثم يُكبَّر بسلاسة حسب DPI الشاشة (نص حاد بدون bitmap stretch)
+        // All layout is in logical 96 DPI units then scaled vectorially to the screen DPI (no bitmap stretch)
         if (scale_ != 1.f) g.ScaleTransform(scale_, scale_);
 
-        // ---------- 1) خلفية متدرجة + هالات + زخارف الخلفية (رشّات JINX / دخان AKALI)
+        // ---------- 1) gradient background + glows + background motifs (JINX spray / AKALI smoke)
         {
             LinearGradientBrush bg(Point(0, 0), Point(0, kH), C(T.bg0), C(T.bg1));
             g.FillRectangle(&bg, 0, 0, kW, kH);
@@ -1203,7 +1203,7 @@ struct Gui::Impl {
         g.FillEllipse(&b, cx - r, cy - r, r * 2.f, r * 2.f);
     }
 
-    // قطرة طلاء تنزل من حافة علوية
+    // ================================================================== decorative motifs
     void dripV(Graphics& g, REAL x, REAL y, REAL len, REAL w, const Color& c) {
         SolidBrush b(c);
         g.FillRectangle(&b, x - w * 0.5f, y, w, len);
@@ -1226,7 +1226,7 @@ struct Gui::Impl {
         g.DrawLine(&p, x, y + s * 0.65f, x + s * 1.40f, y + s * 0.65f);
     }
 
-    // وجه Jinx: دائرة + عينان X + فم متعرّج
+    // Jinx face: circle + X eyes + zigzag mouth
     void jinxSmiley(Graphics& g, REAL cx, REAL cy, REAL r, const Color& c) {
         Pen p(c, 1.3f);
         g.DrawEllipse(&p, cx - r, cy - r, r * 2.f, r * 2.f);
@@ -1238,7 +1238,7 @@ struct Gui::Impl {
         g.DrawLines(&p, m, 6);
     }
 
-    // جمجمة صغيرة (JINX) — تُستخدم في كارت FOV circle ومقبض FOV
+    // Small skull (JINX) - used in the FOV circle card and the FOV slider thumb
     void skullIcon(Graphics& g, REAL cx, REAL cy, REAL r, const Color& c, const Color& eye) {
         SolidBrush b(c);
         g.FillEllipse(&b, cx - r, cy - r * 0.98f, r * 2.f, r * 1.86f);
@@ -1249,7 +1249,7 @@ struct Gui::Impl {
         g.FillRectangle(&dk, cx - r * 0.13f, cy + r * 0.20f, r * 0.26f, r * 0.24f);
     }
 
-    // أفعوانية زخرفية (AKALI): جسم S + رأس صغير بقرنين
+    // Decorative dragon (AKALI): S body + small horned head
     void dragonScratch(Graphics& g, REAL x, REAL y, REAL len, const Color& col, float w, bool flip) {
         const REAL d = flip ? -1.f : 1.f;
         Pen p(col, w);
@@ -1259,18 +1259,18 @@ struct Gui::Impl {
         g.DrawBezier(&p, x, y + 3.f, x + len * 0.22f * d, y + 13.f, x + len * 0.34f * d, y - 6.f, x + len * 0.55f * d, y + 6.f);
         g.DrawBezier(&p, x + len * 0.55f * d, y + 6.f, x + len * 0.72f * d, y + 15.f, x + len * 0.80f * d, y - 1.f, x + len * 0.90f * d, y + 3.f);
         const REAL hx = x + len * 0.93f * d, hy = y + 1.f;
-        // رأس: جمجمة بيضاوية + خطم + قرنان + عين + شوارب
+        // Head: oval skull + snout + two horns + eye + whiskers
         SolidBrush hb(col);
         g.DrawBezier(&p, hx - 6.f * d, hy, hx + 2.f * d, hy - 6.f, hx + 12.f * d, hy - 3.f, hx + 14.f * d, hy + 1.f);
         g.DrawBezier(&p, hx + 14.f * d, hy + 1.f, hx + 9.f * d, hy + 5.f, hx + 3.f * d, hy + 6.f, hx - 4.f * d, hy + 4.f);
         g.FillEllipse(&hb, hx - 2.f, hy - 1.5f, 5.f, 5.f);
-        g.DrawLine(&p, hx + 1.f * d, hy - 3.f, hx + 8.f * d, hy - 10.f);       // قرن أمامي
-        g.DrawLine(&p, hx - 3.f * d, hy - 1.f, hx - 9.f * d, hy - 7.f);       // قرن خلفي
-        g.DrawLine(&p, hx + 14.f * d, hy + 1.f, hx + 21.f * d, hy - 2.f);     // شارب
+        g.DrawLine(&p, hx + 1.f * d, hy - 3.f, hx + 8.f * d, hy - 10.f);       // front horn
+        g.DrawLine(&p, hx - 3.f * d, hy - 1.f, hx - 9.f * d, hy - 7.f);       // back horn
+        g.DrawLine(&p, hx + 14.f * d, hy + 1.f, hx + 21.f * d, hy - 2.f);     // whisker
         g.DrawLine(&p, hx + 12.f * d, hy + 3.f, hx + 19.f * d, hy + 6.f);
     }
 
-    // إطار متقطّع نيون (حدود خضراء متقطعة — AKALI / JINX)
+    // Dashed neon frame (AKALI / JINX)
     void dashFrame(Graphics& g, const RECT& r, float cut, const Color& c, float w = 1.4f) {
         if (r.right <= r.left || r.bottom <= r.top) return;
         GraphicsPath p;
@@ -1282,7 +1282,7 @@ struct Gui::Impl {
         g.DrawPath(&pen, &p);
     }
 
-    // شرارات كهربائية صغيرة
+    // Small electric sparks
     void sparkMark(Graphics& g, REAL x, REAL y, REAL s, const Color& c, float w = 1.3f) {
         Pen p(c, w);
         g.DrawLine(&p, x, y, x + s, y - s * 0.7f);
@@ -1290,29 +1290,29 @@ struct Gui::Impl {
         g.DrawLine(&p, x, y, x - s * 0.5f, y + s * 0.8f);
     }
 
-    // فم قرش مبتسم + عينان X (JINX) — "graffiti teeth"
+    // Shark grin + X eyes (JINX) - "graffiti teeth"
     void sharkGrin(Graphics& g, REAL cx, REAL cy, REAL w, const Color& c) {
         const REAL h = w * 0.5f;
         crossX(g, cx - w * 0.38f, cy - h * 0.58f, w * 0.14f, c, 1.4f);
         crossX(g, cx + w * 0.38f, cy - h * 0.58f, w * 0.14f, c, 1.4f);
-        // حدّ الفم العلوي (قوس)
+        // Upper mouth line (arc)
         Pen p(c, 1.5f);
         p.SetLineJoin(LineJoinRound);
         g.DrawBezier(&p, cx - w, cy - h * 0.05f, cx - w * 0.4f, cy + h * 0.55f, cx + w * 0.4f, cy + h * 0.55f, cx + w, cy - h * 0.05f);
-        // أسنان متعرّجة
+        // Zigzag teeth
         const int n = 5;
         PointF teeth[12];
         for (int i = 0; i <= n * 2; ++i) {
             const REAL t = static_cast<REAL>(i) / static_cast<REAL>(n * 2);
             const REAL x = cx - w + t * w * 2.f;
-            const REAL bow = h * 0.42f * (1.f - (2.f * t - 1.f) * (2.f * t - 1.f));   // انحناء الفم
+            const REAL bow = h * 0.42f * (1.f - (2.f * t - 1.f) * (2.f * t - 1.f));   // mouth curve
             const REAL y = cy + bow - ((i % 2 == 0) ? 0.f : h * 0.42f);
             teeth[i] = PointF(x, y);
         }
         g.DrawLines(&p, teeth, 12);
     }
 
-    // قنبلة صغيرة (doodle)
+    // Small bomb doodle
     void bombDoodle(Graphics& g, REAL cx, REAL cy, REAL r, const Color& c) {
         Pen p(c, 1.4f);
         g.DrawEllipse(&p, cx - r, cy - r, r * 2.f, r * 2.f);
@@ -1321,36 +1321,36 @@ struct Gui::Impl {
         splatDot(g, cx - r * 0.35f, cy - r * 0.1f, r * 0.22f, c);
     }
 
-    // قناع أوني (AKALI): قرنان + حاجبان مائلان + عينان + أنياب
+    // Oni mask (AKALI): horns + angry brows + eyes + fangs
     void oniMask(Graphics& g, REAL cx, REAL cy, REAL s, const Color& c) {
         Pen p(c, 1.4f);
         p.SetLineJoin(LineJoinRound);
-        // الوجه
+        // Face
         g.DrawBezier(&p, cx - s, cy - s * 0.45f, cx - s * 1.05f, cy + s * 0.55f, cx - s * 0.4f, cy + s, cx, cy + s);
         g.DrawBezier(&p, cx + s, cy - s * 0.45f, cx + s * 1.05f, cy + s * 0.55f, cx + s * 0.4f, cy + s, cx, cy + s);
-        // قرنان
+        // Horns
         g.DrawLine(&p, cx - s * 0.55f, cy - s * 0.55f, cx - s * 0.85f, cy - s * 1.35f);
         g.DrawLine(&p, cx + s * 0.55f, cy - s * 0.55f, cx + s * 0.85f, cy - s * 1.35f);
-        // حاجبان مائلان (غضب)
+        // Angry brows
         g.DrawLine(&p, cx - s * 0.72f, cy - s * 0.28f, cx - s * 0.14f, cy + s * 0.02f);
         g.DrawLine(&p, cx + s * 0.72f, cy - s * 0.28f, cx + s * 0.14f, cy + s * 0.02f);
-        // عينان
+        // Eyes
         splatDot(g, cx - s * 0.40f, cy + s * 0.12f, s * 0.12f, c);
         splatDot(g, cx + s * 0.40f, cy + s * 0.12f, s * 0.12f, c);
-        // فم بأنياب
+        // Fanged mouth
         g.DrawLine(&p, cx - s * 0.48f, cy + s * 0.52f, cx + s * 0.48f, cy + s * 0.52f);
         g.DrawLine(&p, cx - s * 0.26f, cy + s * 0.52f, cx - s * 0.26f, cy + s * 0.82f);
         g.DrawLine(&p, cx + s * 0.26f, cy + s * 0.52f, cx + s * 0.26f, cy + s * 0.82f);
     }
 
-    // سهم كوناي مائل (للقائمة المنسدلة)
+    // Slanted kunai head (for the dropdown)
     void kunaiArrow(Graphics& g, REAL cx, REAL cy, bool open, const Color& c) {
         if (open) {
             penLine(g, cx - 5.f, cy + 2.5f, cx + 1.f, cy - 3.f, c, 1.8f);
             penLine(g, cx + 1.f, cy - 3.f, cx + 6.f, cy + 1.5f, c, 1.8f);
             penLine(g, cx + 1.f, cy - 3.f, cx + 1.f, cy - 6.5f, c, 1.2f);
         } else {
-            // رأس كوناي مائل للأسفل (معيّن صغير)
+            // Slanted kunai head pointing down
             PointF k[4] = { PointF(cx - 5.f, cy - 3.f), PointF(cx + 3.f, cy - 1.f), PointF(cx + 6.f, cy + 4.5f), PointF(cx - 2.f, cy + 2.5f) };
             SolidBrush b(c);
             g.FillPolygon(&b, k, 4);
@@ -1358,7 +1358,7 @@ struct Gui::Impl {
         }
     }
 
-    // أكواد الزخرفة: دخان الخلفية (AKALI)
+    // Decoration: background smoke (AKALI)
     void smokeBg(Graphics& g, const Theme& T) {
         struct Sw { REAL x, y, w, h; };
         static const Sw kS[5] = {
@@ -1374,7 +1374,7 @@ struct Gui::Impl {
         }
     }
 
-    // رشّات الخلفية (JINX)
+    // Background spray (JINX)
     void jinxBg(Graphics& g, const Theme& T) {
         for (int i = 0; i < 12; ++i) {
             const REAL x = 14.f + static_cast<REAL>((i * 137) % 570);
@@ -1388,7 +1388,7 @@ struct Gui::Impl {
         }
     }
 
-    // مقبض المنزلق — AKALI: خنجر كوناي (حلقة + نصل)
+    // Slider thumb - AKALI: kunai (ring + blade)
     void drawKunai(Graphics& g, const Theme& T, REAL tx, REAL cy, bool hov) {
         if (hov) blob(g, tx + 2.f, cy, 15.f, C(T.accent, 120));
         Pen ring(C(0x081310, 235), 2.2f);
@@ -1408,7 +1408,7 @@ struct Gui::Impl {
         }
     }
 
-    // مقبض المنزلق — JINX: رصاصة (جسم متدرّج + رأس وردي)
+    // Slider thumb - JINX: bullet (gradient body + pink tip)
     void drawBullet(Graphics& g, const Theme& T, REAL tx, REAL cy, bool hov) {
         if (hov) blob(g, tx, cy, 14.f, C(T.accent, 120));
         RECT body{ static_cast<int>(tx) - 10, static_cast<int>(cy) - 4, static_cast<int>(tx) + 2, static_cast<int>(cy) + 4 };
@@ -1424,7 +1424,7 @@ struct Gui::Impl {
         }
     }
 
-    // نص بتدرّج أفقي (عنوان JINX)
+    // Gradient text (JINX title)
     void txtGrad(Graphics& g, const std::wstring& s, const RECT& r, float px, bool bold,
                  const Color& c1, const Color& c2, int align = 0, bool ell = false) {
         if (s.empty()) return;
@@ -1439,7 +1439,7 @@ struct Gui::Impl {
 
     // ================================================================== chrome
     void drawTitleBar(Graphics& g, const Theme& T) {
-        // ---- الشعار (درع مشطوف + علامة تصويب)
+        // ---- Logo (chamfered shield + crosshair)
         RECT lg{ kM, 11, kM + 30, 41 };
         glowCG(g, lg, 7.f, C(T.accent, 120), 7.f);
         fillCGV(g, lg, 7.f, C(T.accent), C(T.accent2));
@@ -1452,12 +1452,12 @@ struct Gui::Impl {
             g.DrawLine(&pen, cx + 6.4f, cy, cx + 10.5f, cy);
             g.DrawLine(&pen, cx, cy - 10.5f, cx, cy - 6.4f);
             g.DrawLine(&pen, cx, cy + 6.4f, cx, cy + 10.5f);
-            // نصل كوناي مائل يخترق الحلقة (crosshair-kunai)
+            // Slanted kunai blade piercing the ring (crosshair-kunai)
             Pen blade(C(T.aimInk, 230), 2.2f);
             g.DrawLine(&blade, cx + 2.f, cy - 2.f, cx + 10.5f, cy - 10.5f);
         }
 
-        // ---- العنوان: JINX بتدرّج سماوي→وردي · AKALI يشم ساطع بهالة خفيفة
+        // ---- Title: JINX gradient cyan->pink - AKALI bright emerald with soft glow
         if (style_ == 0) {
             txtGrad(g, L"Project OW AIM ASSIST", RECT{ 52, 6, 300, 28 }, 15.f, true, C(T.accent), C(T.accent3), 0, true);
         } else {
@@ -1467,7 +1467,7 @@ struct Gui::Impl {
         txt(g, L"Overwatch 2  \u00B7  external  \u00B7  read-only  \u00B7  v3.0",
             RECT{ 52, 27, 300, 43 }, 9.5f, false, C(T.textDim, 225), 0, true);
 
-        // ---- موتيف الشخصية (بين العنوان ومفتاح الثيم)
+        // ---- Character motif (between title and theme switch)
         if (style_ == 0) {
             boltShape(g, 287.f, 8.f, 34.f, C(T.accent3, 235), 2.4f);
             crossX(g, 300.f, 15.f, 4.f, C(T.accent, 210), 1.7f);
@@ -1491,7 +1491,7 @@ struct Gui::Impl {
             g.DrawEllipse(&ring, 348.f, 26.f, 8.f, 8.f);
         }
 
-        // ---- مفتاح الثيم (JINX | AKALI)
+        // ---- Theme switch (JINX | AKALI)
         metal(g, T, rcStyleBox_, 13.f, false, 4000);
         for (int i = 0; i < 2; ++i) {
             const Theme& TT = kThemes[i];
@@ -1509,7 +1509,7 @@ struct Gui::Impl {
             splatDot(g, static_cast<REAL>(r.left) + 12.f, midY(r), 2.8f,
                      C(i == 0 ? TT.accent3 : TT.accent, on ? 255 : 170));
             if (on && i == 1) {
-                // قرنا دراغون صغيران فوق النقطة (شعار AKALI)
+                // Small dragon horns above the dot (AKALI crest)
                 penLine(g, static_cast<REAL>(r.left) + 9.f, midY(r) - 3.f, static_cast<REAL>(r.left) + 6.5f, midY(r) - 8.5f, C(TT.aimInk, 210), 1.3f);
                 penLine(g, static_cast<REAL>(r.left) + 15.f, midY(r) - 3.f, static_cast<REAL>(r.left) + 17.5f, midY(r) - 8.5f, C(TT.aimInk, 210), 1.3f);
             }
@@ -1517,12 +1517,12 @@ struct Gui::Impl {
                 on ? C(TT.aimInk) : C(hov ? T.text : T.muted), 0, false);
         }
         if (style_ == 0) {
-            // طلاء يقطر من الشريحة المختارة (JINX)
+            // Paint dripping from the selected chip (JINX)
             dripV(g, static_cast<REAL>(rcStyle_[0].left) + 18.f, static_cast<REAL>(rcStyle_[0].bottom) - 1.f, 7.f, 2.4f, C(T.accent3, 225));
             dripV(g, static_cast<REAL>(rcStyle_[0].left) + 40.f, static_cast<REAL>(rcStyle_[0].bottom) - 1.f, 4.f, 2.0f, C(T.accent3, 205));
         }
 
-        // ---- أزرار النافذة (تصغير / إغلاق)
+        // ---- Window buttons (minimize / close)
         {
             const bool hov = hover_ == H_MIN, pr = pressed_ == H_MIN;
             if (hov || pr) fillCG(g, rcMin_, 8.f, C(T.panelHotTop, pr ? 240 : 200));
@@ -1533,7 +1533,7 @@ struct Gui::Impl {
             if (hov || pr) fillCG(g, rcClose_, 8.f, C(T.danger, pr ? 110 : 70));
             crossX(g, midX(rcClose_), midY(rcClose_), 4.6f, hov ? C(T.danger) : C(T.textDim, 235), 1.8f);
         }
-        // خط فاصل رقيق
+        // Thin divider line
         penLine(g, 0.f, static_cast<REAL>(kTitleH) + 0.5f, static_cast<REAL>(kW), static_cast<REAL>(kTitleH) + 0.5f,
                 C(T.rimHi, 60), 1.f);
     }
@@ -1542,7 +1542,7 @@ struct Gui::Impl {
         metal(g, T, rcStatus_, 12.f, false, 650);
         trimCG(g, rcStatus_, 12.f, C(T.accent, 160), C(T.accent3, 160));
 
-        // ---- زخارف الكرت حسب الثيم
+        // ---- Status card decorations per theme
         if (style_ == 0) {
             penLine(g, static_cast<REAL>(rcStatus_.right) - 196.f, static_cast<REAL>(rcStatus_.top) + 5.f,
                     static_cast<REAL>(rcStatus_.right) - 168.f, static_cast<REAL>(rcStatus_.top) + 5.f, C(T.accent, 180), 2.f);
@@ -1601,7 +1601,7 @@ struct Gui::Impl {
                 10.f, false, C(T.muted), 0, true);
         }
 
-        // ---- شارة الشخصية الحالية (يمين الكرت)
+        // ---- Current hero badge (right side of the card)
         const std::wstring hn = hero ? toWide(heroes::nameOf(hero)) : std::wstring(L"no hero");
         const float tw = textW(g, hn, 10.5f, true);
         int bw = static_cast<int>(tw) + 24;
@@ -1644,7 +1644,7 @@ struct Gui::Impl {
     }
 
     void drawAimRow(Graphics& g, const Theme& T, bool aimOn) {
-        // ---------- AIM ASSIST (الزر الرئيسي — لوح مشطوف)
+        // ---------- AIM ASSIST (main button - chamfered plate)
         {
             const RECT& r = rcAim_;
             const bool hov = hover_ == H_AIM;
@@ -1656,14 +1656,14 @@ struct Gui::Impl {
                 if (style_ == 0) fillCGH3(g, r, 12.f, C(T.aimA), C(T.aimB), C(T.aimC));
                 else             fillCGV(g, r, 12.f, C(T.aimA), C(T.aimB));
                 if (style_ == 0) {
-                    // رشّات بيضاء صغيرة + شرارة (فوضى JINX)
+                    // Small white splatters + spark (JINX chaos)
                     crossX(g, static_cast<REAL>(r.right) - 96.f, static_cast<REAL>(r.top) + 15.f, 3.f, Color(205, 255, 255, 255), 1.6f);
                     crossX(g, static_cast<REAL>(r.left) + 212.f, static_cast<REAL>(r.bottom) - 13.f, 2.4f, Color(150, 255, 255, 255), 1.4f);
                     dripV(g, static_cast<REAL>(r.left) + 172.f, static_cast<REAL>(r.top), 8.f, 2.2f, Color(115, 255, 255, 255));
                     sparkMark(g, static_cast<REAL>(r.left) - 3.f, static_cast<REAL>(r.top) + 8.f, 7.f, C(T.accent, 230), 1.4f);
                     sparkMark(g, static_cast<REAL>(r.right) + 1.f, static_cast<REAL>(r.bottom) - 10.f, 6.f, C(T.accent3, 220), 1.3f);
                 } else {
-                    // لمعة علوية (حد معدني مضيء)
+                    // Top highlight (shiny metal edge)
                     penLine(g, static_cast<REAL>(r.left) + 10.f, static_cast<REAL>(r.top) + 2.5f,
                             static_cast<REAL>(r.right) - 10.f, static_cast<REAL>(r.top) + 2.5f, Color(130, 255, 255, 255), 1.2f);
                 }
@@ -1679,7 +1679,7 @@ struct Gui::Impl {
                 icon = C(T.muted);
             }
 
-            // رمز الطاقة (Power)
+            // Power icon
             {
                 Pen pen(icon, 2.0f);
                 const REAL cx = static_cast<REAL>(r.left) + 30.f, cy = midY(r);
@@ -1692,7 +1692,7 @@ struct Gui::Impl {
             txt(g, L"F8", RECT{ r.right - 60, r.top, r.right - 14, r.bottom }, 10.5f, true, dim, 2);
         }
 
-        // ---------- EXIT (F7) — لوح قرمزي داكن
+        // ---------- EXIT (F7) - dark crimson plate
         {
             const RECT& r = rcExit_;
             const bool hov = hover_ == H_EXIT;
@@ -1728,12 +1728,12 @@ struct Gui::Impl {
         const std::wstring lbl = key[0] ? (std::wstring(label) + L"  (" + key + L")") : std::wstring(label);
         txt(g, lbl, RECT{ r.left + 16, r.top, r.right - 66, r.bottom }, 12.f, true, C(T.text), 0, true);
         if (style_ == 0 && key[0]) {
-            // جمجمة صغيرة (JINX) بين النص والمفتاح
+            // Small spray (JINX) on the corner
             const REAL sx = static_cast<REAL>(r.left) + 16.f + textW(g, lbl, 12.f, true) + 16.f;
             skullIcon(g, sx, midY(r), 7.5f, C(T.accent2, 225), C(T.panelTop));
         }
 
-        // مفتاح التبديل (Switch)
+        // Toggle switch (Switch)
         const int sw = 46, sh = 24;
         RECT sr{ r.right - 16 - sw, static_cast<int>(midY(r)) - sh / 2, r.right - 16, static_cast<int>(midY(r)) + sh / 2 };
         if (on) {
@@ -1759,17 +1759,17 @@ struct Gui::Impl {
     void drawTuning(Graphics& g, const Theme& T, const Config& c) {
         metal(g, T, rcTune_, 14.f, false, 900);
         trimCG(g, rcTune_, 14.f, C(T.accent, 160), C(T.accent3, 160));
-        // شرائط تحذير مائلة في الركنين السفليين للوح (لمسة صناعية)
+        // Accent stripes in the two bottom corners of the plate (industrial touch)
         hazardStripes(g, RECT{ rcTune_.left + 18, rcTune_.bottom - 13, rcTune_.left + 92, rcTune_.bottom - 6 },
                       C(style_ == 0 ? T.accent3 : T.accent, 75));
         hazardStripes(g, RECT{ rcTune_.right - 92, rcTune_.bottom - 13, rcTune_.right - 18, rcTune_.bottom - 6 },
                       C(style_ == 0 ? T.accent : T.accent3, 75));
 
-        // ---- زخارف رأس الكرت
+        // ---- Card header decorations
         if (style_ == 1) {
             dragonScratch(g, static_cast<REAL>(rcTune_.right) - 300.f, static_cast<REAL>(rcTune_.top) + 16.f, 70.f, C(T.accent, 85), 1.5f, false);
             dragonScratch(g, static_cast<REAL>(rcTune_.right) - 190.f, static_cast<REAL>(rcTune_.top) + 16.f, 60.f, C(T.accent, 85), 1.5f, false);
-            // شقوق كوناي حادة (AKALI)
+            // Sharp kunai slashes (AKALI)
             penLine(g, static_cast<REAL>(rcTune_.left) + 112.f, static_cast<REAL>(rcTune_.top) + 22.f,
                     static_cast<REAL>(rcTune_.left) + 132.f, static_cast<REAL>(rcTune_.top) + 9.f, C(T.accent3, 150), 1.8f);
             penLine(g, static_cast<REAL>(rcTune_.left) + 120.f, static_cast<REAL>(rcTune_.top) + 23.f,
@@ -1778,7 +1778,7 @@ struct Gui::Impl {
             dripV(g, static_cast<REAL>(rcTune_.left) + 160.f, static_cast<REAL>(rcTune_.top), 10.f, 2.6f, C(T.accent, 110));
             dripV(g, static_cast<REAL>(rcTune_.right) - 170.f, static_cast<REAL>(rcTune_.top), 8.f, 2.2f, C(T.accent3, 110));
             bombDoodle(g, static_cast<REAL>(rcTune_.left) + 300.f, static_cast<REAL>(rcTune_.top) + 16.f, 5.f, C(T.accent, 175));
-            // "POW-POW" مائلة (JINX) — أسفل يسار اللوح
+            // Slanted "POW-POW" (JINX) - bottom left of the plate
             {
                 const GraphicsState st = g.Save();
                 g.TranslateTransform(static_cast<REAL>(rcTune_.left) + 104.f, static_cast<REAL>(rcTune_.bottom) - 22.f);
@@ -1807,10 +1807,10 @@ struct Gui::Impl {
             const RECT& row = rcSliderRow_[i];
             const SliderDef& d = kSliders[i];
             const bool hov = (hover_ == H_SL_BASE + i) || (dragSlider_ == i);
-            // clamp للعرض فقط: القيمة الحقيقية قد تتجاوز مدى المنزلق (مثل FOV=15° والمدى حتى 6°)
+            // display-only clamp: the real value may exceed the slider range (e.g. FOV=15 while the range stops at 6)
             const int pos = std::clamp(sliderPosFromCfg(i, c), d.minPos, d.maxPos);
 
-            // --- الاسم / الوصف / القيمة
+            // --- Name / hint / value
             txt(g, d.name, RECT{ row.left, row.top, row.left + 100, row.top + 22 }, 11.5f, true, C(T.text), 0, true);
             const wchar_t* hintTxt = (i == 4 && c.angleMode) ? L"mouse counts per degree" : d.hint;
             txt(g, hintTxt, RECT{ row.left + 104, row.top, row.right - 92, row.top + 22 }, 10.f, false,
@@ -1818,7 +1818,7 @@ struct Gui::Impl {
             txt(g, sliderValueText(i, c), RECT{ row.right - 92, row.top, row.right, row.top + 22 }, 12.5f, true,
                 C(hov ? T.accent : T.text), 2);
 
-            // --- الأخدود (مسار المنزلق)
+            // --- Groove (slider track)
             const int ty = row.top + 30;
             const int th = 8;
             RECT tr{ row.left, ty, row.right, ty + th };
@@ -1839,7 +1839,7 @@ struct Gui::Impl {
                         static_cast<REAL>(fr.right) - 3.f, static_cast<REAL>(ty) + 1.6f, Color(70, 255, 255, 255), 1.f);
             }
 
-            // --- المقبض
+            // --- Thumb
             const float cy = static_cast<float>(ty) + th * 0.5f;
             if (style_ == 1) {
                 drawKunai(g, T, tx, cy, hov);
@@ -1859,7 +1859,7 @@ struct Gui::Impl {
                   C(T.muted, 110));
 
         if (style_ == 0) {
-            // "BOOM!" مائلة (JINX) — على يمين سطر العنوان
+            // Slanted "BOOM!" (JINX) - on the right of the header line
             const GraphicsState st = g.Save();
             g.TranslateTransform(static_cast<REAL>(kW - 96), static_cast<REAL>(rcSegCard_.top - 26));
             g.RotateTransform(-7.f);
@@ -1911,7 +1911,7 @@ struct Gui::Impl {
     }
 
     void drawPopup(Graphics& g, const Theme& T) {
-        // ظل ناعم
+        // Drop shadow
         {
             RECT s1 = rcPopup_;
             OffsetRect(&s1, 0, 8);
@@ -1924,7 +1924,7 @@ struct Gui::Impl {
         trimCG(g, rcPopup_, 12.f, C(T.accent, 190), C(T.accent3, 190));
         strokeCG(g, rcPopup_, 12.f, C(T.accent, 170), 1.2f);
 
-        // ---- حقل البحث
+        // ---- Search field
         fillCG(g, rcSearch_, 7.f, C(T.groove));
         strokeCG(g, rcSearch_, 7.f, C(T.rimHi, 150), 1.f);
         if (search_.empty()) {
@@ -1942,7 +1942,7 @@ struct Gui::Impl {
             }
         }
 
-        // ---- القائمة
+        // ---- List
         if (filtered_.empty()) {
             txt(g, L"No hero matches", rcList_, 11.f, false, C(T.muted), 1, true);
             return;
@@ -1980,7 +1980,7 @@ struct Gui::Impl {
         }
         g.ResetClip();
 
-        // ---- شريط تمرير رقيق
+        // ---- Thin scrollbar
         const int n = static_cast<int>(filtered_.size());
         if (n > kPopRows) {
             const float top = static_cast<float>(rcList_.top) + 4.f;
@@ -1996,7 +1996,7 @@ struct Gui::Impl {
 };
 
 // =============================================================================
-//  Gui::Impl — دورة الحياة والرسائل
+//  Gui::Impl - lifecycle and messages
 // =============================================================================
 int Gui::Impl::run(Runtime* rt, HINSTANCE inst) {
     rt_   = rt;
@@ -2011,7 +2011,7 @@ int Gui::Impl::run(Runtime* rt, HINSTANCE inst) {
     initFormats();
     initMarkFont();
 
-    // قائمة البروفايلات: Default + كل الشخصيات (نفس ترتيب النسخة السابقة)
+    // Profile list: Default + all heroes (same order as the previous version)
     profileIds_.clear();
     profileIds_.push_back(0);
     {
@@ -2022,8 +2022,8 @@ int Gui::Impl::run(Runtime* rt, HINSTANCE inst) {
 
     style_ = (rt && rt->snapshotCfg().guiStyle == 1) ? 1 : 0;
 
-    // ---- DPI: خيط الواجهة فقط (per-monitor v2) + تكبير متجهي بدل تمديد النافذة
-    //  ملاحظة: لا نستدعي SetProcessDpiAwareness — خيط التصويب والـ overlay يبقيان على سلوكهما السابق.
+    // ---- DPI: GUI thread only (per-monitor v2) + vector scaling instead of stretching the window
+    //  Note: SetProcessDpiAwareness is NOT called - the aim loop and overlay keep the old behaviour.
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     {
         HDC sdc = GetDC(nullptr);
@@ -2064,7 +2064,7 @@ int Gui::Impl::run(Runtime* rt, HINSTANCE inst) {
         return 1;
     }
 
-    // Win11: حواف نافذة دائرية + ثيم داكن لإطار النظام (إن وُجد)
+    // Win11: rounded window corners + dark system frame (when available)
     {
         const DWORD corner = kDwmCornerRound;
         DwmSetWindowAttribute(hwnd_, kDwmwaCornerPref, &corner, sizeof(corner));
@@ -2078,7 +2078,7 @@ int Gui::Impl::run(Runtime* rt, HINSTANCE inst) {
     UpdateWindow(hwnd_);
 
     SetTimer(hwnd_, 1, 200, nullptr);
-    // Insert = إظهار/إخفاء نافذة الواجهة (هوتكيه عام — يشتغل وأنت داخل اللعبة)
+    // Insert = show/hide the GUI window (global hotkey - works while playing)
     if (!RegisterHotKey(hwnd_, 1, 0, VK_INSERT))
         log_::info("RegisterHotKey(INSERT) failed (maybe taken by another app)");
 
@@ -2117,7 +2117,7 @@ LRESULT Gui::Impl::handle(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
 
     case WM_NCHITTEST: {
-        // شريط العنوان المدمج = منطقة سحب أصلية (HTCAPTION) عدا الأزرار
+        // Integrated title bar = native drag area (HTCAPTION) except for the buttons
         POINT pt{ static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp)) };
         ScreenToClient(hwnd_, &pt);
         pt.x = toLogical(pt.x);
@@ -2183,7 +2183,7 @@ LRESULT Gui::Impl::handle(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
 
     case WM_CAPTURECHANGED:
-        // فقدنا التقاط الماوس أثناء سحب منزلق (Alt+Tab مثلاً) — أنهِ السحب حتى لا يلتصق المؤشر
+        // Lost the mouse capture while dragging a slider (Alt+Tab etc.) - end the drag so it does not stick
         if (dragSlider_ >= 0) {
             dragSlider_ = -1;
             InvalidateRect(hwnd_, nullptr, FALSE);
@@ -2261,7 +2261,7 @@ LRESULT Gui::Impl::handle(UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 // =============================================================================
-//  Gui — الواجهة العامة (PIMPL)
+//  Gui - public facade (PIMPL)
 // =============================================================================
 Gui::Gui() : d_(new Impl()) {}
 

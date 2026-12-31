@@ -46,7 +46,7 @@ bool Process::attach(const std::wstring& exeName, std::string* err) {
         return false;
     }
 
-    // قراءة فقط: بدون PROCESS_VM_WRITE ولا PROCESS_VM_OPERATION
+    // Read-only access: no PROCESS_VM_WRITE, no PROCESS_VM_OPERATION
     HANDLE h = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, found);
     if (!h) {
         if (err) *err = "OpenProcess failed, GetLastError=" + std::to_string(GetLastError());

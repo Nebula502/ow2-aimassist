@@ -52,7 +52,7 @@ int         g_resCode = 0;
 bool        g_busy = false;
 bool        g_lastOk = true;
 bool        g_ran = false;
-int         g_autoMode = 0;   // 0 = عادي | 1 = أوتو (نجح بدون تغيير) | 2 = أوتو (تم التعديل → rebuild) | 3 = أوتو فشل
+int         g_autoMode = 0;   // 0 = off | 1 = find (only report) | 2 = auto (write offsets.hpp -> rebuild) | 3 = auto + verify
 
 std::wstring toWide(const std::string& s) {
     if (s.empty()) return {};
@@ -63,7 +63,7 @@ std::wstring toWide(const std::string& s) {
     return w;
 }
 
-// EDIT control متعدد الأسطر يحتاج \r\n
+// EDIT control expects \r\n line endings
 std::wstring toWideCrlf(const std::string& s) {
     const std::wstring w = toWide(s);
     std::wstring r;
@@ -233,14 +233,14 @@ void buildControls(HWND hwnd, HINSTANCE inst) {
         return c;
     };
 
-    // الصف الأول
+    // action buttons
     mkButton(L"▶  RUN VERIFY  (F5)", IDC_BTN_VERIFY, 20,  74, 250, 42);
     mkButton(L"Find Offsets",      IDC_BTN_FIND,   280, 74, 150, 42);
     mkButton(L"Scan Capacity",     IDC_BTN_CAP,    438, 74, 150, 42);
     mkButton(L"Calibrate",         IDC_BTN_CAL,    596, 74, 130, 42);
     mkButton(L"AUTO UPDATE",       IDC_BTN_AUTO,   734, 74, 126, 42);
 
-    // الصف الثاني
+    // second row
     mkButton(L"Dump Heroes",       IDC_BTN_HEROES, 20,  126, 200, 34);
     mkButton(L"Snapshot (before)", IDC_BTN_SNAP,   232, 126, 200, 34);
     mkButton(L"Diff (before)",     IDC_BTN_DIFF,   444, 126, 200, 34);
