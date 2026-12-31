@@ -14,7 +14,7 @@
 
 ---
 
-## ✨ Features
+## Features
 
 | Feature | Detail |
 |---|---|
@@ -32,14 +32,14 @@
 
 ---
 
-## 🖥️ UI
+## UI
 - `docs/screenshots/` — screenshots of both themes (JINX / AKALI).
 - Full design system details: [`UI_GUIDE.md`](UI_GUIDE.md)
 - Wall check / Angle mode notes: [`WALL_CHECK_NOTES.md`](WALL_CHECK_NOTES.md)
 
 ---
 
-## 📁 Files
+## Files
 
 ```
 ow2-aimassist/
@@ -75,7 +75,7 @@ ow2-aimassist/
 
 ---
 
-## 🔨 Build
+## Build
 
 Requirements: **Visual Studio 2022/2026 (MSVC x64)** + **CMake ≥ 3.20** + Windows SDK.
 
@@ -85,11 +85,11 @@ cmake --build build --config Release
 ```
 Output: `build\Release\ow2_aimassist.exe` · `ow2_offsets.exe` · `ow2_peek.exe`
 
-> ⚠️ To rebuild `ow2_aimassist` after changing the UI, use `--clean-first` when `gui.hpp` changed (or delete `build\ow2_aimassist.dir\Release\*.obj`). Note that `--clean-first` on the second target wipes the first — build both targets together: `cmake --build build --config Release`.
+> To rebuild `ow2_aimassist` after changing the UI, use `--clean-first` when `gui.hpp` changed (or delete `build\ow2_aimassist.dir\Release\*.obj`). Note that `--clean-first` on the second target wipes the first — build both targets together: `cmake --build build --config Release`.
 
 ---
 
-## ▶️ Run
+## Run
 
 **Run as Administrator** — otherwise hotkeys and `SendInput` are blocked while the game is in the foreground.
 
@@ -132,7 +132,7 @@ ow2_offsets.exe                   :: offsets tool window
 
 ---
 
-## 🗂️ After every game patch
+## After every game patch
 1. Run `ow2_offsets.exe` (or `ow2_aimassist.exe --verify`) while in a match.
 2. If a FAIL appears → `ow2_offsets --find-offsets` (AUTO UPDATE rewrites the statics in `offsets.hpp` with a `.bak` copy).
 3. The rest (component IDs / crypto constants) needs fresh values from the game tracking thread — see [`SELF_UPDATE_GUIDE.md`](SELF_UPDATE_GUIDE.md).
@@ -140,7 +140,7 @@ ow2_offsets.exe                   :: offsets tool window
 
 ---
 
-## 🛡️ Detection mitigation (actually implemented)
+## Detection mitigation (actually implemented)
 - External only · read-only handle · no injection and no driver
 - Relative `SendInput` in small steps + jitter + variable timing
 - Small FOV by default · no snap (gradual correction)
@@ -150,12 +150,12 @@ ow2_offsets.exe                   :: offsets tool window
 
 ---
 
-## 🤝 Contributing
+## Contributing
 - PRs are welcome (fixes, new-patch offsets, UI improvements).
 - To add a new hero: one line in `src/heroes.cpp`.
 - Do not commit your personal `config.ini` / `profiles.ini` or `build/` (covered by `.gitignore`).
 
 ---
 
-## 📄 License
+## License
 [MIT](LICENSE)
