@@ -24,10 +24,24 @@
 #include "offsets.hpp"
 #include "process.hpp"
 
+// ---- public API: last verify result (in-process, for the GUI HEALTH page) ----
+static std::mutex g_verifyMtx;
+static VerifyInfo g_verifyInfo;
+
+void setLastVerifyInfo(const VerifyInfo& v) {
+    std::lock_guard<std::mutex> lk(g_verifyMtx);
+    g_verifyInfo = v;
+}
+
+VerifyInfo getLastVerifyInfo() {
+    std::lock_guard<std::mutex> lk(g_verifyMtx);
+    return g_verifyInfo;
+}
+
+// Output capture (GUI): mirrors everything written to stdout into g_capture
+
 namespace {
 
-// ---------------------------------------------------------------------------
-// Output capture (GUI): mirrors everything written to stdout into g_capture
 std::mutex  g_outMtx;
 std::string g_capture;
 bool        g_captureOn = false;
@@ -60,12 +74,14 @@ std::string fmt(const char* f, ...) {
 struct Report {
     std::vector<std::string> lines;
     int nOk = 0, nSus = 0, nFail = 0;
+    std::string firstFail;   // name of the first failing check (for the GUI HEALTH page)
 
     void raw(const std::string& s) { lines.push_back(s); vout("%s\n", s.c_str()); }
 
     void check(const char* name, int level, const std::string& detail) {
         const char* tag = level == 0 ? "[OK]     " : level == 1 ? "[SUSPECT]" : "[FAIL]   ";
         if (level == 0) ++nOk; else if (level == 1) ++nSus; else ++nFail;
+        if (level == 2 && firstFail.empty()) firstFail = name;
         raw(std::string(tag) + " " + name + " : " + detail);
     }
 
@@ -235,6 +251,12 @@ int doVerify(const std::string& reportPath) {
     std::string err;
     if (!attachGame(proc, base, err)) {
         R.check("attach", kFail, "cannot attach to Overwatch.exe: " + err);
+        {
+            VerifyInfo vi;
+            vi.ran = true; vi.ok = false; vi.okCount = 0; vi.suspect = 0; vi.fail = 1;
+            vi.when = GetTickCount64(); vi.firstFail = "attach";
+            setLastVerifyInfo(vi);
+        }
         R.save(reportPath);
         return 1;
     }
@@ -401,6 +423,19 @@ int doVerify(const std::string& reportPath) {
     // ---- summary ----
     R.raw("");
     R.raw(fmt("RESULT: %d OK, %d SUSPECT, %d FAIL", R.nOk, R.nSus, R.nFail));
+
+    // ---- publish the result for the in-GUI HEALTH page ----
+    {
+        VerifyInfo vi;
+        vi.ran = true;
+        vi.ok = (R.nFail == 0);
+        vi.okCount = R.nOk;
+        vi.suspect = R.nSus;
+        vi.fail = R.nFail;
+        vi.when = GetTickCount64();
+        vi.firstFail = R.firstFail;
+        setLastVerifyInfo(vi);
+    }
 
     // ---- settle the summary (what got verified / needs verification) ----
     if (R.nFail == 0) {

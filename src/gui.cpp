@@ -16,6 +16,7 @@
 #include "gui.hpp"
 #include "heroes.hpp"
 #include "logger.hpp"
+#include "verifier.hpp"
 
 #include <gdiplus.h>
 #include <dwmapi.h>
@@ -28,6 +29,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <fstream>
 
 using namespace Gdiplus;   // only in this file - never leaks to other units
 
@@ -75,7 +77,49 @@ enum HitId : int {
     H_RELOAD,
     H_DEFAULTS,
     H_SL_BASE = 100,   // H_SL_BASE + slider index (0..5)
+
+    // ---- v4: pages / sidebar ----
+    H_PAGE_BASE = 200, // H_PAGE_BASE + page index (0..4)
+    // ---- v4: presets ----
+    H_PRESET_BASE = 220, // H_PRESET_BASE + preset index
+    // ---- v4: profile tools ----
+    H_EXPORT = 240,
+    H_IMPORT = 241,
+    H_QUICK_PROFILE = 242,
+    H_VERIFY = 243,
+    H_ACCENT_BASE = 260, // H_ACCENT_BASE + accent index
 };
+
+// ============================================================ v4 pages
+enum PageId : int { PG_AIM = 0, PG_TUNING = 1, PG_PROFILES = 2, PG_HEALTH = 3, PG_ABOUT = 4, PG_COUNT = 5 };
+const wchar_t* const kPageNames[PG_COUNT] = { L"AIM", L"TUNING", L"PROFILES", L"HEALTH", L"ABOUT" };
+const wchar_t* const kPageIcons[PG_COUNT] = { L"\u25CE", L"\u2699", L"\u25A6", L"\u2665", L"i" };
+
+// ============================================================ v4 presets
+struct PresetDef {
+    const wchar_t* name;
+    const wchar_t* hint;
+    float fov, smooth, step, jitter, px, angle;
+    int   target;
+};
+const PresetDef kPresets[4] = {
+    { L"Sniper",  L"low FOV, slow",   3.5f, 0.07f, 3.0f, 0.5f, 0.30f, 1.5f, 0 },
+    { L"Tracker", L"wider FOV, fast", 8.0f, 0.22f, 6.0f, 0.8f, 0.45f, 3.0f, 0 },
+    { L"Tank",    L"lowest HP",       6.0f, 0.15f, 5.0f, 0.7f, 0.40f, 2.5f, 2 },
+    { L"Support", L"closest dist",    5.0f, 0.18f, 5.0f, 0.7f, 0.40f, 2.5f, 1 },
+};
+
+// ============================================================ v4 theme accents
+struct AccentDef { const wchar_t* name; UINT col; };
+const AccentDef kAccents[6] = {
+    { L"Cyan",   0x00E5FF }, { L"Violet", 0xB04DFF }, { L"Magenta", 0xFF007F },
+    { L"Emerald",0x00FF88 }, { L"Amber",  0xFFB020 }, { L"Crimson", 0xFF3B6B },
+};
+
+// ============================================================ v4 toast helper
+inline std::wstring& toastText(std::wstring& v) { return v; }
+
+// ============================================================ v4 page icons (drawn, no font needed)
 
 // ============================================================ Themes
 //  "Metal / Graffiti" look (matches the reference designs):
@@ -225,6 +269,14 @@ bool familyExists(const wchar_t* name) {
     return false;
 }
 
+// ============================================================ v4 notices
+void pushToast(std::wstring& text, unsigned long long& until, bool& ok, const wchar_t* msg, bool good)
+{
+    text = msg;
+    until = GetTickCount64() + 2600;
+    ok = good;
+}
+
 } // namespace
 
 // =============================================================================
@@ -250,6 +302,18 @@ struct Gui::Impl {
     unsigned long long saveAt_ = 0;
     std::wstring lastSig_;               // live status signature (redraw only on change)
 
+    // ---- v4 UI state ----
+    int          page_          = PG_AIM;   // active page (sidebar)
+    int          accentIdx_     = -1;      // -1 = theme default accent
+    std::wstring toastText_;
+    unsigned long long toastUntil_ = 0;
+    bool         toastOk_       = true;
+
+    void showToast(const wchar_t* msg, bool ok = true) {
+        pushToast(toastText_, toastUntil_, toastOk_, msg, ok);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+
     // ---- profile list ----
     std::vector<uint32_t> profileIds_;   // Default + all heroes (same order as heroes::all)
     std::vector<uint32_t> filtered_;     // current search results
@@ -273,6 +337,17 @@ struct Gui::Impl {
     RECT rcSegCard_{}, rcSeg_[3]{};
     RECT rcSave_{}, rcReload_{}, rcDefault_{};
     RECT rcPopup_{}, rcSearch_{}, rcList_{};
+
+    // ---- v4 rects ----
+    RECT rcSide_[PG_COUNT]{};          // sidebar page buttons
+    RECT rcRadar_{};                   // live target radar panel (AIM page)
+    RECT rcPreset_[4]{};               // preset buttons (TUNING page)
+    RECT rcExport_{}, rcImport_{};     // profiles page tools
+    RECT rcQuick_{};                   // quick profile search box (Ctrl+K)
+    RECT rcVerify_{};                  // RUN VERIFY button (HEALTH page)
+    RECT rcAccent_[6]{};               // accent swatches (ABOUT page)
+    static constexpr int kSideW = 64;  // sidebar width
+    static constexpr int kPanelL = 16 + kSideW + 6; // content left edge when sidebar is shown
 
     // ---- GDI+ resources ----
     HDC      memDc_  = nullptr;
@@ -325,14 +400,21 @@ struct Gui::Impl {
     }
 
     void layout() {
-        const int L = kM, R = kW - kM;
+        // v4: sidebar is the left rail; everything else lives in the content column right of it
+        const int SL = kM, SR = kM + kSideW - 4;           // sidebar rail
+        const int L = SR + 10, R = kW - kM;                // content column
 
-        // ---- title bar
-        rcClose_    = { R - 30, 11, R, 41 };
-        rcMin_      = { R - 64, 11, R - 34, 41 };
-        rcStyleBox_ = { R - 70 - 140, 11, R - 70, 41 };
+        // ---- title bar (full width)
+        rcClose_    = { kW - kM - 30, 11, kW - kM, 41 };
+        rcMin_      = { kW - kM - 64, 11, kW - kM - 34, 41 };
+        rcStyleBox_ = { kW - kM - 70 - 140, 11, kW - kM - 70, 41 };
         rcStyle_[0] = { rcStyleBox_.left + 3, 14, rcStyleBox_.left + 3 + 66, 38 };
         rcStyle_[1] = { rcStyle_[0].right + 2, 14, rcStyle_[0].right + 2 + 66, 38 };
+
+        // ---- sidebar rail rects (left)
+        for (int i = 0; i < PG_COUNT; ++i) {
+            rcSide_[i] = { SL, 64 + i * 46, SR, 64 + i * 46 + 42 };
+        }
 
         // ---- status card
         rcStatus_ = { L, 60, R, 126 };
@@ -341,20 +423,23 @@ struct Gui::Impl {
         rcProfile_ = { L, 150, R, 188 };
 
         // ---- aim / exit
-        rcAim_  = { L, 200, R - 128, 250 };
-        rcExit_ = { R - 120, 200, R, 250 };
+        rcAim_  = { L, 200, R - 108, 250 };
+        rcExit_ = { R - 100, 200, R, 250 };
 
-        // ---- toggle cards (FOV circle · Angle mode · Wall check)
-        rcTg_[0] = { L, 260, L + 187, 302 };
-        rcTg_[1] = { L + 193, 260, L + 193 + 187, 302 };
-        rcTg_[2] = { R - 187, 260, R, 302 };
+        // ---- toggle cards (FOV circle - Angle mode - Wall check)
+        {
+            const int w3 = (R - L - 8) / 3;
+            rcTg_[0] = { L, 260, L + w3, 302 };
+            rcTg_[1] = { L + w3 + 4, 260, L + 2 * w3 + 4, 302 };
+            rcTg_[2] = { L + 2 * w3 + 8, 260, R, 302 };
+        }
 
         // ---- tuning card + 6 slider rows
-        rcTune_ = { L, 312, R, 652 };
+        rcTune_ = { L, 104, R, 620 };
         for (int i = 0; i < 6; ++i) {
-            const int top = 342 + i * 50;
-            rcSliderRow_[i] = { L + 16, top, R - 16, top + 46 };
-            rcSliderHit_[i] = { L + 12, top + 18, R - 12, top + 46 };
+            const int top = 134 + i * 78;
+            rcSliderRow_[i] = { L + 16, top, R - 16, top + 64 };
+            rcSliderHit_[i] = { L + 12, top + 30, R - 12, top + 64 };
         }
 
         // ---- target priority segmented control
@@ -369,9 +454,45 @@ struct Gui::Impl {
         }
 
         // ---- bottom buttons
-        rcSave_    = { L, 730, L + 180, 768 };
-        rcReload_  = { L + 188, 730, L + 368, 768 };
-        rcDefault_ = { R - 192, 730, R, 768 };
+        // three equal buttons across the content column (no overlap)
+        {
+            const int gap = 8;
+            const int bw = (R - L - 2 * gap) / 3;
+            rcSave_    = { L,                730, L + bw,                 768 };
+            rcReload_  = { L + bw + gap,     730, L + 2 * bw + gap,       768 };
+            rcDefault_ = { L + 2 * bw + 2 * gap, 730, R,                 768 };
+        }
+
+        // ---- v4: AIM page radar panel (content column, below the toggles)
+        rcRadar_ = { L, 312, R, 668 };
+
+        // ---- v4: TUNING page presets row (top of the content column)
+        {
+            const int pw = (R - L - 12) / 4;
+            for (int i = 0; i < 4; ++i) {
+                const int x0 = L + i * (pw + 4);
+                rcPreset_[i] = { x0, 60, x0 + pw, 96 };
+            }
+        }
+
+        // ---- v4: PROFILES page tools
+        rcExport_ = { L, 720, L + 180, 756 };
+        rcImport_ = { L + 188, 720, L + 368, 756 };
+        rcQuick_  = { L, 64, R, 100 };
+
+        // ---- v4: HEALTH page verify button
+        rcVerify_ = { L, 500, R, 548 };
+
+        // ---- v4: ABOUT page accent swatches (row of 6, centered in the content column)
+        {
+            const int sw = 52, gap = 8;
+            const int total = 6 * sw + 5 * gap;
+            int x0 = L + (R - L - total) / 2;
+            for (int i = 0; i < 6; ++i) {
+                rcAccent_[i] = { x0, 520, x0 + sw, 560 };
+                x0 += sw + gap;
+            }
+        }
     }
 
     void popupLayout() {
@@ -532,25 +653,53 @@ struct Gui::Impl {
         const POINT pt{ x, y };
         if (popupOpen_) return PtInRect(&rcPopup_, pt) ? H_POPUP : H_NONE;
 
+        // sidebar is always active
+        for (int i = 0; i < PG_COUNT; ++i) {
+            if (PtInRect(&rcSide_[i], pt)) return H_PAGE_BASE + i;
+        }
+
         if (PtInRect(&rcClose_, pt)) return H_CLOSE;
         if (PtInRect(&rcMin_, pt))   return H_MIN;
         if (PtInRect(&rcStyle_[0], pt)) return H_STYLE_JINX;
         if (PtInRect(&rcStyle_[1], pt)) return H_STYLE_AKALI;
-        if (PtInRect(&rcAim_, pt))   return H_AIM;
-        if (PtInRect(&rcExit_, pt))  return H_EXIT;
-        if (PtInRect(&rcTg_[0], pt)) return H_TG_OVERLAY;
-        if (PtInRect(&rcTg_[1], pt)) return H_TG_ANGLE;
-        if (PtInRect(&rcTg_[2], pt)) return H_TG_VIS;
-        for (int i = 0; i < 6; ++i) {
-            if (PtInRect(&rcSliderHit_[i], pt)) return H_SL_BASE + i;
+
+        switch (page_) {
+        case PG_AIM:
+            if (PtInRect(&rcAim_, pt))   return H_AIM;
+            if (PtInRect(&rcExit_, pt))  return H_EXIT;
+            if (PtInRect(&rcTg_[0], pt)) return H_TG_OVERLAY;
+            if (PtInRect(&rcTg_[1], pt)) return H_TG_ANGLE;
+            if (PtInRect(&rcTg_[2], pt)) return H_TG_VIS;
+            break;
+        case PG_TUNING:
+            for (int i = 0; i < 6; ++i) {
+                if (PtInRect(&rcSliderHit_[i], pt)) return H_SL_BASE + i;
+            }
+            for (int i = 0; i < 4; ++i) {
+                if (PtInRect(&rcPreset_[i], pt)) return H_PRESET_BASE + i;
+            }
+            for (int i = 0; i < 3; ++i) {
+                if (PtInRect(&rcSeg_[i], pt)) return H_SEG_0 + i;
+            }
+            if (PtInRect(&rcSave_, pt))    return H_SAVE;
+            if (PtInRect(&rcReload_, pt))  return H_RELOAD;
+            if (PtInRect(&rcDefault_, pt)) return H_DEFAULTS;
+            break;
+        case PG_PROFILES:
+            if (PtInRect(&rcProfile_, pt)) return H_PROFILE;
+            if (PtInRect(&rcExport_, pt))  return H_EXPORT;
+            if (PtInRect(&rcImport_, pt))  return H_IMPORT;
+            break;
+        case PG_HEALTH:
+            if (PtInRect(&rcVerify_, pt))  return H_VERIFY;
+            break;
+        case PG_ABOUT:
+            for (int i = 0; i < 6; ++i) {
+                if (PtInRect(&rcAccent_[i], pt)) return H_ACCENT_BASE + i;
+            }
+            break;
+        default: break;
         }
-        for (int i = 0; i < 3; ++i) {
-            if (PtInRect(&rcSeg_[i], pt)) return H_SEG_0 + i;
-        }
-        if (PtInRect(&rcProfile_, pt)) return H_PROFILE;
-        if (PtInRect(&rcSave_, pt))    return H_SAVE;
-        if (PtInRect(&rcReload_, pt))  return H_RELOAD;
-        if (PtInRect(&rcDefault_, pt)) return H_DEFAULTS;
         return H_NONE;
     }
 
@@ -575,6 +724,150 @@ struct Gui::Impl {
         applySlider(i, pos);
     }
 
+    // ---- v4: page switching
+    void setPage(int p) {
+        if (p < 0 || p >= PG_COUNT) return;
+        if (page_ == p) return;
+        page_ = p;
+        if (popupOpen_) closePopup();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+
+    // ---- v4: apply a tuning preset to the currently edited profile
+    void applyPreset(int idx) {
+        if (!rt_) return;
+        if (idx < 0 || idx >= 4) return;
+        const PresetDef& p = kPresets[idx];
+        Config t = rt_->snapshotProfile(selProfile_);
+        t.fovDegrees        = p.fov;
+        t.smoothFactor      = p.smooth;
+        t.maxStepPixels     = p.step;
+        t.jitterSigma       = p.jitter;
+        t.pixelToMouseScale = p.px;
+        t.angleScale        = p.angle;
+        t.targetMode        = p.target;
+        rt_->setProfile(selProfile_, t);
+        scheduleSave();
+        log_::info("preset %d applied (gui)", idx);
+        showToast(L"Preset applied", true);
+    }
+
+    // ---- v4: export / import profiles
+    void exportProfiles() {
+        if (!rt_) return;
+        const bool ok = rt_->saveProfiles();
+        showToast(ok ? L"Export: profiles.ini written" : L"Export failed", ok);
+        log_::info("export profiles: %s", ok ? "ok" : "FAIL");
+    }
+
+    void importProfiles() {
+        if (!rt_) return;
+        const bool ok = rt_->reloadFromDisk();
+        if (ok) refreshFromView();
+        showToast(ok ? L"Import: profiles.ini reloaded" : L"Import failed", ok);
+        log_::info("import profiles: %s", ok ? "ok" : "FAIL");
+    }
+
+    void refreshFromView() {
+        lastCfgVersion_ = 0xFFFFFFFFu;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+
+    // ---- v4: effective theme (accent override applied on a copy)
+    Theme activeTheme() const {
+        Theme T = kThemes[style_];
+        if (accentIdx_ >= 0 && accentIdx_ < 6) {
+            const UINT a = kAccents[accentIdx_].col;
+            T.accent = a;
+            T.accent2 = a;
+        }
+        return T;
+    }
+
+    void setAccent(int idx) {
+        if (!rt_ || idx < 0 || idx >= 6) return;
+        accentIdx_ = idx;
+        showToast(L"Accent changed", true);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+
+    void onVerify() {
+        if (!rt_) return;
+        log_::info("onVerify: start");
+        // Run the standalone tool in a separate process; stdout is redirected to offsets_report.txt
+        char exeDir[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, exeDir, MAX_PATH);
+        std::string dir(exeDir);
+        const size_t sl = dir.find_last_of("\\/");
+        dir = (sl == std::string::npos) ? "." : dir.substr(0, sl);
+        const std::string tool = dir + "\\ow2_offsets.exe";
+        const std::string rep = dir + "\\offsets_report.txt";
+        DeleteFileA(rep.c_str());
+        log_::info("onVerify: tool=%s dir=%s", tool.c_str(), dir.c_str());
+
+        STARTUPINFOA si{}; si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        std::string cmd = "\"" + tool + "\" --verify";
+        std::vector<char> cmdBuf(cmd.begin(), cmd.end()); cmdBuf.push_back(0);
+        log_::info("onVerify: spawning");
+        const BOOL ok = CreateProcessA(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi);
+        log_::info("onVerify: spawned ok=%d", (int)ok);
+        VerifyInfo vi;
+        vi.ran = true;
+        if (ok) {
+            WaitForSingleObject(pi.hProcess, 8000);
+            DWORD code = 1;
+            GetExitCodeProcess(pi.hProcess, &code);
+            CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+            vi.ok = (code == 0);
+        }
+        log_::info("onVerify: parse report");
+        std::ifstream f(rep);
+        std::string line;
+        while (std::getline(f, line)) {
+            if (line.rfind("[FAIL]", 0) == 0 && vi.firstFail.empty()) {
+                size_t a = line.find(']');
+                if (a != std::string::npos) {
+                    a++;
+                    while (a < line.size() && line[a] == ' ') ++a;
+                    size_t b = line.find(' ', a);
+                    vi.firstFail = line.substr(a, b == std::string::npos ? std::string::npos : b - a);
+                }
+            }
+            if (line.rfind("RESULT:", 0) == 0) {
+                int okc = 0, sus = 0, fl = 0;
+                if (sscanf_s(line.c_str(), "RESULT: %d OK, %d SUSPECT, %d FAIL", &okc, &sus, &fl) == 3) {
+                    vi.okCount = okc; vi.suspect = sus; vi.fail = fl;
+                    vi.ok = (fl == 0);
+                }
+            }
+        }
+        vi.when = GetTickCount64();
+        if (!ok) { vi.ok = false; vi.fail = 1; if (vi.firstFail.empty()) vi.firstFail = "spawn"; }
+        log_::info("onVerify: parsed okc=%d sus=%d fl=%d first=%s", vi.okCount, vi.suspect, vi.fail, vi.firstFail.c_str());
+        log_::info("onVerify: before setVerifyInfo rt=%p", (void*)rt_);
+        log_::info("onVerify: about to touch verifyMtx %p verifyInfo ok=%d", (void*)&rt_->verifyMtx, (int)rt_->verifyInfo.ok);
+        {
+            std::lock_guard<std::mutex> lk(rt_->verifyMtx);
+            log_::info("onVerify: locked; dest ss=%zu cap=%zu", rt_->verifyInfo.firstFail.size(), rt_->verifyInfo.firstFail.capacity());
+            rt_->verifyInfo.ran = vi.ran;
+            rt_->verifyInfo.ok = vi.ok;
+            rt_->verifyInfo.okCount = vi.okCount;
+            rt_->verifyInfo.suspect = vi.suspect;
+            rt_->verifyInfo.fail = vi.fail;
+            rt_->verifyInfo.when = vi.when;
+            rt_->verifyInfo.firstFail = vi.firstFail;
+        }
+        log_::info("onVerify: setVerifyInfo done");
+        wchar_t msg[128];
+        if (vi.ok) swprintf_s(msg, 128, L"VERIFY: %d OK - all good", vi.okCount);
+        else       swprintf_s(msg, 128, L"VERIFY FAILED: %d FAIL - %hs", vi.fail, vi.firstFail.empty() ? "see report" : vi.firstFail.c_str());
+        log_::info("onVerify: msg built");
+        showToast(msg, vi.ok);
+        log_::info("onVerify: toast done");
+        log_::info("gui verify: ok=%d fail=%d first=%s", vi.okCount, vi.fail, vi.firstFail.c_str());
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
     void activate(int h) {
         if (!rt_) return;
         switch (h) {
@@ -605,7 +898,13 @@ struct Gui::Impl {
             log_::info("profile reset to defaults (gui)");
             break;
         }
+        case H_EXPORT: exportProfiles(); break;
+        case H_IMPORT: importProfiles(); break;
+        case H_VERIFY: onVerify(); break;
         default:
+            if (h >= H_PAGE_BASE && h < H_PAGE_BASE + PG_COUNT) { setPage(h - H_PAGE_BASE); return; }
+            if (h >= H_PRESET_BASE && h < H_PRESET_BASE + 4) { applyPreset(h - H_PRESET_BASE); break; }
+            if (h >= H_ACCENT_BASE && h < H_ACCENT_BASE + 6) { setAccent(h - H_ACCENT_BASE); return; }
             break;
         }
         InvalidateRect(hwnd_, nullptr, FALSE);
@@ -712,14 +1011,18 @@ struct Gui::Impl {
             openPopup();
             break;
         default:
-            if (h >= H_SL_BASE) {
+            if (h >= H_PAGE_BASE && h < H_PAGE_BASE + PG_COUNT) { setPage(h - H_PAGE_BASE); break; }
+            if (h >= H_PRESET_BASE && h < H_PRESET_BASE + 4) { applyPreset(h - H_PRESET_BASE); break; }
+            if (h >= H_ACCENT_BASE && h < H_ACCENT_BASE + 6) { setAccent(h - H_ACCENT_BASE); break; }
+            if (h == H_EXPORT) { exportProfiles(); break; }
+            if (h == H_IMPORT) { importProfiles(); break; }
+            if (h == H_VERIFY) { onVerify(); break; }
+            if (h >= H_SL_BASE && h < H_SL_BASE + 6) {
                 const int i = h - H_SL_BASE;
-                if (i >= 0 && i < 6) {
-                    dragSlider_ = i;
-                    setSliderFromX(i, x);
-                    SetCapture(hwnd_);
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                }
+                dragSlider_ = i;
+                setSliderFromX(i, x);
+                SetCapture(hwnd_);
+                InvalidateRect(hwnd_, nullptr, FALSE);
             }
             break;
         }
@@ -1164,28 +1467,216 @@ struct Gui::Impl {
         }
 
         drawTitleBar(g, T);
-        drawStatus(g, T, st, hero);
-        drawProfileField(g, T);
-        drawAimRow(g, T, aimOn);
-        drawToggleCard(g, T, rcTg_[0], L"FOV circle", L"F6", ov, hover_ == H_TG_OVERLAY);
-        drawToggleCard(g, T, rcTg_[1], L"Angle mode", L"", c.angleMode, hover_ == H_TG_ANGLE);
-        drawToggleCard(g, T, rcTg_[2], L"Wall check", L"", c.visibility, hover_ == H_TG_VIS);
-        drawTuning(g, T, c);
-        drawSegmented(g, T, c.targetMode);
-        drawSmallButton(g, T, rcSave_,    H_SAVE,    L"Save now",       false);
-        drawSmallButton(g, T, rcReload_,  H_RELOAD,  L"Reload  (F9)",   false);
-        drawSmallButton(g, T, rcDefault_, H_DEFAULTS, L"Reset profile", true);
+
+        // ---- v4: sidebar (always visible)
+        drawSidebar(g, T);
+
+        // ---- v4: page content
+        switch (page_) {
+        case PG_AIM:
+            drawStatus(g, T, st, hero);
+            drawProfileField(g, T);
+            drawAimRow(g, T, aimOn);
+            drawToggleCard(g, T, rcTg_[0], L"FOV circle", L"", ov, hover_ == H_TG_OVERLAY);
+            drawToggleCard(g, T, rcTg_[1], L"Angle mode", L"", c.angleMode, hover_ == H_TG_ANGLE);
+            drawToggleCard(g, T, rcTg_[2], L"Wall check", L"", c.visibility, hover_ == H_TG_VIS);
+            drawRadar(g, T, st);
+            break;
+        case PG_TUNING:
+            drawTuning(g, T, c);
+            drawSegmented(g, T, c.targetMode);
+            drawPresets(g, T);
+            drawSmallButton(g, T, rcSave_,    H_SAVE,    L"Save now",       false);
+            drawSmallButton(g, T, rcReload_,  H_RELOAD,  L"Reload  (F9)",   false);
+            drawSmallButton(g, T, rcDefault_, H_DEFAULTS, L"Reset profile", true);
+            break;
+        case PG_PROFILES:
+            drawProfileField(g, T);
+            drawSmallButton(g, T, rcExport_, H_EXPORT, L"Export profiles", false);
+            drawSmallButton(g, T, rcImport_, H_IMPORT, L"Import profiles", false);
+            break;
+        case PG_HEALTH:
+            drawHealthPage(g, T, st);
+            break;
+        case PG_ABOUT:
+            drawAboutPage(g, T);
+            break;
+        default: break;
+        }
 
         txt(g, L"X2 = aim  \u00B7  INSERT = GUI  \u00B7  F6 circle  \u00B7  F8 toggle  \u00B7  F9 reload  \u00B7  F7 exit  \u00B7  auto-save ON",
             RECT{ kM, 776, kW - kM, 792 }, 9.5f, false, C(style_ == 0 ? T.accent : T.accent2, 170), 1, true);
 
         if (popupOpen_) drawPopup(g, T);
 
+        // ---- v4: toast (bottom center, above the footer)
+        if (!toastText_.empty() && GetTickCount64() < toastUntil_) {
+            const UINT col = toastOk_ ? T.ok : T.danger;
+            RECT tr{ kM, 742, kW - kM, 770 };
+            fillCG(g, tr, 9.f, C(T.panelHotTop));
+            strokeCG(g, tr, 9.f, C(col, 200), 1.2f);
+            txt(g, toastText_, tr, 11.f, true, C(col), 1, true);
+        }
+
         if (memDc_) {
             BitBlt(hdc, 0, 0, rc.right, rc.bottom, memDc_, 0, 0, SRCCOPY);
         }
     }
 
+    // ================================================================== v4 pages
+    void drawSidebar(Graphics& g, const Theme& T) {
+        const RECT rail{ kM, 60, kM + kSideW - 4, 64 + PG_COUNT * 46 + 2 };
+        metal(g, T, rail, 12.f, false, 900);
+        for (int i = 0; i < PG_COUNT; ++i) {
+            const RECT& r = rcSide_[i];
+            const bool on = (page_ == i);
+            const bool hov = (hover_ == H_PAGE_BASE + i);
+            if (on) {
+                glowCG(g, r, 10.f, C(T.accent, 120), 5.f);
+                fillCGH(g, r, 10.f, C(T.accent), C(T.accent2));
+                strokeCG(g, r, 10.f, C(T.rimLo, 210), 1.2f);
+            } else if (hov) {
+                fillCG(g, r, 10.f, C(T.panelHotTop));
+                strokeCG(g, r, 10.f, C(T.accent, 140), 1.f);
+            }
+            const Color ink = on ? C(T.aimInk) : C(hov ? T.text : T.textDim);
+            // icon + label
+            txt(g, kPageIcons[i], RECT{ r.left, r.top + 4, r.right, r.top + 24 }, 14.f, true, ink, 1);
+            txt(g, kPageNames[i], RECT{ r.left, r.top + 22, r.right, r.bottom - 2 }, 8.5f, true, ink, 1, true);
+        }
+    }
+
+    void drawRadar(Graphics& g, const Theme& T, const ::Status& st) {
+        metal(g, T, rcRadar_, 14.f, false, 900);
+        trimCG(g, rcRadar_, 14.f, C(T.accent, 160), C(T.accent3, 160));
+
+        txt(g, L"LIVE TARGET RADAR", RECT{ rcRadar_.left + 16, rcRadar_.top + 8, rcRadar_.left + 200, rcRadar_.top + 24 },
+            9.5f, true, C(T.muted), 0);
+        ruleTicks(g, static_cast<REAL>(rcRadar_.left) + 150.f, static_cast<REAL>(rcRadar_.right) - 16.f,
+                  static_cast<REAL>(rcRadar_.top) + 16.f, C(T.muted, 120));
+
+        const FrameSnapshot fs = rt_->snapshotFrame();
+        const bool fresh = fs.valid && (GetTickCount64() - fs.stamp) < 1500;
+
+        const RECT area{ rcRadar_.left + 16, rcRadar_.top + 30, rcRadar_.right - 16, rcRadar_.bottom - 36 };
+        const REAL cx = midX(area), cy = midY(area);
+        const REAL rad = std::min(static_cast<REAL>(area.right - area.left), static_cast<REAL>(area.bottom - area.top)) * 0.5f - 8.f;
+
+        // radar field
+        fillCG(g, area, 10.f, C(T.groove, 220));
+        strokeCG(g, area, 10.f, C(T.rimHi, 120), 1.f);
+        {
+            // FOV circle (scaled to the field)
+            Pen p(C(T.accent, 170), 1.2f);
+            REAL dash[2] = { 4.f, 3.f };
+            p.SetDashPattern(dash, 2);
+            g.DrawEllipse(&p, cx - rad, cy - rad, rad * 2.f, rad * 2.f);
+            // crosshair
+            Pen c2(C(T.muted, 120), 1.f);
+            g.DrawLine(&c2, cx - 8.f, cy, cx + 8.f, cy);
+            g.DrawLine(&c2, cx, cy - 8.f, cx, cy + 8.f);
+        }
+
+        if (!fresh || !st.attached) {
+            txt(g, fs.valid ? (L"waiting for game data...") : L"no data - start Overwatch 2 in a match",
+                area, 10.5f, false, C(T.muted), 1, true);
+        } else {
+            // map screen coords -> radar, using the FOV radius as the scale
+            const float sw = 1920.f, sh = 1080.f; // reference
+            const float sx = static_cast<float>(rad) / std::max(1.f, fs.fovRadiusPx);
+            (void)sw; (void)sh;
+            for (const auto& d : fs.dots) {
+                if (d.target) continue;
+                const REAL px = cx + (d.x - 960.f) * sx;
+                const REAL py = cy + (d.y - 540.f) * sx;
+                if (std::hypot(px - cx, py - cy) > rad) continue;
+                const Color col = d.occluded ? C(T.danger, 150) : C(T.ok, 210);
+                if (d.occluded) splatDot(g, px, py, 2.2f, col);
+                else splatDot(g, px, py, 3.2f, col);
+            }
+            for (const auto& d : fs.dots) {
+                if (!d.target) continue;
+                const REAL px = cx + (d.x - 960.f) * sx;
+                const REAL py = cy + (d.y - 540.f) * sx;
+                glowCG(g, RECT{ static_cast<int>(px) - 6, static_cast<int>(py) - 6, static_cast<int>(px) + 6, static_cast<int>(py) + 6 }, 6.f, C(T.accent, 140), 6.f);
+                splatDot(g, px, py, 4.6f, C(T.accent));
+                splatDot(g, px, py, 1.6f, C(T.aimInk));
+            }
+        }
+
+        // stats strip
+        wchar_t buf[192];
+        if (fresh) {
+            swprintf_s(buf, L"%d entities  \u00B7  target %.1f m / %d HP  \u00B7  %.0f Hz  \u00B7  FOV r=%.0f px",
+                       fs.entities, fs.targetDist, fs.targetHp, fs.loopHz, fs.fovRadiusPx);
+        } else {
+            swprintf_s(buf, L"no recent frame snapshot  \u00B7  entities %d", st.entities);
+        }
+        txt(g, buf, RECT{ rcRadar_.left + 16, rcRadar_.bottom - 30, rcRadar_.right - 16, rcRadar_.bottom - 8 },
+            10.f, false, C(T.textDim), 0, true);
+    }
+
+    void drawPresets(Graphics& g, const Theme& T) {
+        for (int i = 0; i < 4; ++i) {
+            const RECT& r = rcPreset_[i];
+            const bool hov = (hover_ == H_PRESET_BASE + i);
+            metal(g, T, r, 9.f, hov, 1500);
+            if (hov) strokeCG(g, r, 9.f, C(T.accent, 190), 1.2f);
+            txt(g, kPresets[i].name, RECT{ r.left, r.top + 4, r.right, r.top + 22 }, 11.f, true,
+                C(hov ? T.text : T.textDim), 1, true);
+            txt(g, kPresets[i].hint, RECT{ r.left, r.top + 20, r.right, r.bottom - 2 }, 8.5f, false,
+                C(T.muted), 1, true);
+        }
+    }
+
+    void drawHealthPage(Graphics& g, const Theme& T, const ::Status& st) {
+        const int CL = rcVerify_.left, CR = rcVerify_.right;
+        const VerifyInfo vi = rt_->snapshotVerify();
+
+        metal(g, T, RECT{ CL, 64, CR, 300 }, 14.f, false, 800);
+        trimCG(g, RECT{ CL, 64, CR, 300 }, 14.f, C(T.accent, 160), C(T.accent3, 160));
+        txt(g, L"OFFSET HEALTH", RECT{ CL + 16, 76, CL + 200, 92 }, 9.5f, true, C(T.muted), 0);
+        ruleTicks(g, static_cast<REAL>(CL) + 140.f, static_cast<REAL>(CR) - 16.f, 84.f, C(T.muted, 120));
+
+        const UINT scol = !vi.ran ? T.muted : (vi.ok ? T.ok : T.danger);
+        const wchar_t* big = !vi.ran ? L"NOT CHECKED YET" : (vi.ok ? L"OFFSETS OK" : L"OFFSETS BROKEN");
+        txt(g, big, RECT{ CL + 16, 98, CR - 16, 132 }, 18.f, true, C(scol), 0, true);
+
+        wchar_t line[200];
+        if (vi.ran) {
+            swprintf_s(line, 200, L"%d OK  /  %d SUSPECT  /  %d FAIL%s%hs",
+                       vi.okCount, vi.suspect, vi.fail,
+                       vi.firstFail.empty() ? L"" : L"   -   first: ",
+                       vi.firstFail.c_str());
+        } else {
+            swprintf_s(line, 200, L"Press RUN VERIFY to check the current offsets (needs the game running).");
+        }
+        txt(g, line, RECT{ CL + 16, 138, CR - 16, 162 }, 11.f, false, C(T.textDim), 0, true);
+
+        if (st.attached) {
+            wchar_t eb[96];
+            swprintf_s(eb, 96, L"live: %d entities   %.0f Hz", st.entities, st.fps);
+            txt(g, eb, RECT{ CL + 16, 172, CR - 16, 194 }, 10.f, false, C(T.textDim), 0, true);
+        }
+
+        drawSmallButton(g, T, rcVerify_, H_VERIFY, L"RUN VERIFY  (17 checks)", false);
+
+        txt(g, L"ow2_offsets.exe --verify does the same from the console. update.bat = auto-fix + rebuild + verify.",
+            RECT{ CL, 560, CR, 600 }, 10.f, false, C(T.muted), 0, true);
+    }
+    void drawAboutPage(Graphics& g, const Theme& T) {
+        const int CL = rcVerify_.left, CR = rcVerify_.right;
+        metal(g, T, RECT{ CL, 64, CR, 300 }, 14.f, false, 800);
+        trimCG(g, RECT{ CL, 64, CR, 300 }, 14.f, C(T.accent, 160), C(T.accent3, 160));
+        txt(g, L"ABOUT", RECT{ CL + 16, 76, CL + 120, 92 }, 9.5f, true, C(T.muted), 0);
+        txt(g, L"Project OW AIM ASSIST  \u00B7  v4", RECT{ CL + 16, 96, CR - 16, 122 }, 15.f, true, C(T.text), 0, true);
+        txt(g, L"build 2.26.0.1.156318  \u00B7  external  \u00B7  read-only  \u00B7  MIT",
+            RECT{ CL + 16, 124, CR - 16, 146 }, 10.5f, false, C(T.textDim), 0, true);
+        txt(g, L"ReadProcessMemory only - no DLL injection, no kernel driver, no writes to the game.",
+            RECT{ CL + 16, 152, CR - 16, 172 }, 10.f, false, C(T.muted), 0, true);
+        txt(g, L"Keys:  X2 hold aim  \u00B7  F6 FOV circle  \u00B7  F8 aim on/off  \u00B7  F9 reload  \u00B7  F7 exit  \u00B7  INSERT window",
+            RECT{ CL + 16, 180, CR - 16, 200 }, 10.f, false, C(T.textDim), 0, true);
+    }
     // ================================================================== decorative motifs
     void penLine(Graphics& g, REAL x0, REAL y0, REAL x1, REAL y1, const Color& c, float w) {
         Pen p(c, w);
@@ -1464,7 +1955,7 @@ struct Gui::Impl {
             txt(g, L"Project OW AIM ASSIST", RECT{ 51, 7, 300, 29 }, 15.f, true, C(T.accent, 70), 0, true);
             txt(g, L"Project OW AIM ASSIST", RECT{ 52, 6, 300, 28 }, 15.f, true, C(T.accent), 0, true);
         }
-        txt(g, L"Overwatch 2  \u00B7  external  \u00B7  read-only  \u00B7  v3.0",
+        txt(g, L"Overwatch 2  \u00B7  external  \u00B7  read-only  \u00B7  v4.0",
             RECT{ 52, 27, 300, 43 }, 9.5f, false, C(T.textDim, 225), 0, true);
 
         // ---- Character motif (between title and theme switch)
@@ -1614,9 +2105,10 @@ struct Gui::Impl {
     }
 
     void drawProfileField(Graphics& g, const Theme& T) {
-        txt(g, L"TARGET PROFILE", RECT{ kM, 134, 220, 148 }, 9.5f, true, C(T.muted), 0);
-        ruleTicks(g, static_cast<REAL>(kM) + 98.f, static_cast<REAL>(kW - kM) - 164.f, 141.f, C(T.muted, 120));
-        txt(g, L"auto-follows the hero in game", RECT{ kM, 134, kW - kM, 148 }, 9.5f, false, C(T.muted, 190), 2);
+        const int PL = rcProfile_.left, PR = rcProfile_.right;
+        txt(g, L"TARGET PROFILE", RECT{ PL, 134, PL + 150, 148 }, 9.5f, true, C(T.muted), 0);
+        ruleTicks(g, static_cast<REAL>(PL) + 96.f, static_cast<REAL>(PR) - 164.f, 141.f, C(T.muted, 120));
+        txt(g, L"auto-follows the hero in game", RECT{ PL, 134, PR, 148 }, 9.5f, false, C(T.muted, 190), 2);
 
         const bool hov = (hover_ == H_PROFILE) || (pressed_ == H_PROFILE) || popupOpen_;
         metal(g, T, rcProfile_, 10.f, hov, 900);
@@ -1853,9 +2345,9 @@ struct Gui::Impl {
     }
 
     void drawSegmented(Graphics& g, const Theme& T, int cur) {
-        txt(g, L"TARGET PRIORITY", RECT{ kM, rcSegCard_.top - 18, 160, rcSegCard_.top - 4 },
+        txt(g, L"TARGET PRIORITY", RECT{ rcSegCard_.left, rcSegCard_.top - 18, rcSegCard_.left + 160, rcSegCard_.top - 4 },
             9.5f, true, C(T.muted), 0);
-        ruleTicks(g, static_cast<REAL>(kM) + 96.f, static_cast<REAL>(kW - kM), static_cast<REAL>(rcSegCard_.top) - 11.f,
+        ruleTicks(g, static_cast<REAL>(rcSegCard_.left) + 96.f, static_cast<REAL>(rcSegCard_.right), static_cast<REAL>(rcSegCard_.top) - 11.f,
                   C(T.muted, 110));
 
         if (style_ == 0) {

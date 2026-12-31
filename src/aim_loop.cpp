@@ -293,6 +293,34 @@ int runAimLoop(Runtime& rt, std::unique_ptr<InputBackend> input) {
             if (found) f.targetScreen = best.screen;
         }
 
+        // ---- live snapshot for the GUI radar (read-only copy, does not touch aim logic) ----
+        {
+            static auto lastSnap = steady_clock::now();
+            if (duration_cast<milliseconds>(steady_clock::now() - lastSnap).count() >= 100) {
+                FrameSnapshot fs;
+                fs.valid = true;
+                fs.entities = static_cast<int>(ents.size());
+                fs.loopHz = fps;
+                fs.fovRadiusPx = fovRadiusPx;
+                fs.centerX = center.x; fs.centerY = center.y;
+                fs.targetDist = found ? best.dist : 0.f;
+                fs.targetHp = found ? static_cast<int>(best.hp) : 0;
+                fs.stamp = GetTickCount64();
+                fs.dots.reserve(ents.size());
+                for (const auto& e : ents) {
+                    if (!e.screenValid) continue;
+                    RadarDot d;
+                    d.x = e.screen.x; d.y = e.screen.y;
+                    d.dist = e.dist;
+                    d.occluded = e.occluded;
+                    d.target = found && e.addr == best.addr;
+                    fs.dots.push_back(d);
+                }
+                rt.setFrameSnapshot(fs);
+                lastSnap = steady_clock::now();
+            }
+        }
+
         // ---- fps / status ----
         ++frameCount;
         const auto now = steady_clock::now();

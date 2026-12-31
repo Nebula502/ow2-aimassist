@@ -4,6 +4,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "config.hpp"
 #include "profiles.hpp"
@@ -20,6 +21,39 @@ struct Status {
     int         targetHealth = 0;
     float       fps          = 0.f;
     std::string message; // last message / error
+};
+
+// One dot in the live target radar (aim_loop publishes it every frame).
+struct RadarDot {
+    float x = 0.f;      // screen px
+    float y = 0.f;
+    float dist = 0.f;
+    bool  occluded = false;
+    bool  target = false;
+};
+
+// Live frame snapshot for the GUI radar / stats (GUI-only data, never read by aim logic).
+struct FrameSnapshot {
+    bool  valid      = false;   // snapshot was updated recently
+    int   entities   = 0;
+    float loopHz     = 0.f;
+    float fovRadiusPx = 0.f;    // pixel radius of the FOV circle at the screen center
+    float centerX = 960.f, centerY = 540.f;   // actual screen center (for radar mapping)
+    float targetDist = 0.f;
+    int   targetHp   = 0;
+    std::vector<RadarDot> dots;
+    unsigned long long stamp = 0;  // GetTickCount64 of the last publish
+};
+
+// Last verify (ow2_offsets --verify) result as reported by the GUI.
+struct VerifyInfo {
+    bool        ran      = false;
+    bool        ok       = false;
+    int         okCount  = 0;
+    int         suspect  = 0;
+    int         fail     = 0;
+    unsigned long long when = 0;      // GetTickCount64 of the last run
+    std::string firstFail;            // name of the first failing check (empty = none)
 };
 
 struct Runtime {
@@ -44,6 +78,14 @@ struct Runtime {
 
     std::mutex statusMtx;
     Status     status;
+
+    // ---- live frame snapshot for the GUI radar (published by aim_loop) ----
+    std::mutex    frameMtx;
+    FrameSnapshot frameSnap;
+
+    // ---- last verify result for the HEALTH page ----
+    std::mutex  verifyMtx;
+    VerifyInfo  verifyInfo;
 
     std::string configPath = "config.ini";
 
@@ -148,5 +190,25 @@ struct Runtime {
     void setMessage(const std::string& m) {
         std::lock_guard<std::mutex> lk(statusMtx);
         status.message = m;
+    }
+
+    // ---- live frame snapshot ----
+    void setFrameSnapshot(const FrameSnapshot& s) {
+        std::lock_guard<std::mutex> lk(frameMtx);
+        frameSnap = s;
+    }
+    FrameSnapshot snapshotFrame() {
+        std::lock_guard<std::mutex> lk(frameMtx);
+        return frameSnap;
+    }
+
+    // ---- verify info ----
+    void setVerifyInfo(const VerifyInfo& v) {
+        std::lock_guard<std::mutex> lk(verifyMtx);
+        verifyInfo = v;
+    }
+    VerifyInfo snapshotVerify() {
+        std::lock_guard<std::mutex> lk(verifyMtx);
+        return verifyInfo;
     }
 };
