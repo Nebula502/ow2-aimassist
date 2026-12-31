@@ -34,8 +34,8 @@
 
 ## 🖥️ UI
 - `docs/screenshots/` — screenshots of both themes (JINX / AKALI).
-- Full design system details: [`UI_GUIDE_AR.md`](UI_GUIDE_AR.md)
-- Wall check / Angle mode notes: [`WALL_CHECK_NOTES_AR.md`](WALL_CHECK_NOTES_AR.md)
+- Full design system details: [`UI_GUIDE.md`](UI_GUIDE.md)
+- Wall check / Angle mode notes: [`WALL_CHECK_NOTES.md`](WALL_CHECK_NOTES.md)
 
 ---
 
@@ -47,10 +47,10 @@ ow2-aimassist/
 ├── config.example.ini        # sample config (copy it to config.ini)
 ├── README.md
 ├── LICENSE
-├── UI_GUIDE_AR.md            # UI design system guide
-├── UPDATE_GUIDE_AR.md        # what to do after a game update
-├── SELF_UPDATE_GUIDE_AR.md   # how to update the offsets yourself
-├── WALL_CHECK_NOTES_AR.md    # wall check & angle mode notes
+├── UI_GUIDE.md            # UI design system guide
+├── UPDATE_GUIDE.md        # what to do after a game update
+├── SELF_UPDATE_GUIDE.md   # how to update the offsets yourself
+├── WALL_CHECK_NOTES.md    # wall check & angle mode notes
 ├── release/                  # ready-to-run files (exe + signatures + update.bat)
 ├── docs/screenshots/
 └── src/
@@ -135,8 +135,8 @@ ow2_offsets.exe                   :: offsets tool window
 ## 🗂️ After every game patch
 1. Run `ow2_offsets.exe` (or `ow2_aimassist.exe --verify`) while in a match.
 2. If a FAIL appears → `ow2_offsets --find-offsets` (AUTO UPDATE rewrites the statics in `offsets.hpp` with a `.bak` copy).
-3. The rest (component IDs / crypto constants) needs fresh values from the game tracking thread — see [`SELF_UPDATE_GUIDE_AR.md`](SELF_UPDATE_GUIDE_AR.md).
-4. Short guide: [`UPDATE_GUIDE_AR.md`](UPDATE_GUIDE_AR.md).
+3. The rest (component IDs / crypto constants) needs fresh values from the game tracking thread — see [`SELF_UPDATE_GUIDE.md`](SELF_UPDATE_GUIDE.md).
+4. Short guide: [`UPDATE_GUIDE.md`](UPDATE_GUIDE.md).
 
 ---
 
