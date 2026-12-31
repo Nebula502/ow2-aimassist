@@ -1,0 +1,34 @@
+# build output / binaries
+build/
+out/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.ilk
+*.exp
+*.lib
+
+# logs & runtime artifacts
+*.log
+*.old
+*.bak
+*.bak.*
+snapshot_*.txt
+offsets_report.txt
+offsets_snippet.hpp
+update_log.txt
+
+# personal per-user state (do NOT commit your own profiles)
+profiles.ini
+signatures.bak.ini
+
+# local backups / test screenshots / scratch
+backup_ui_v3/
+scans/
+*.tmp
+
+# build outputs in the release/ folder are attached manually (GitHub Releases), not tracked
+!release/*.exe
+!release/*.bat
+!release/*.ini
